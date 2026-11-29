@@ -275,6 +275,10 @@ async fn main(spawner: Spawner) -> ! {
     app.web_auto_off = !cfg!(feature = "wifi-boot");
     // Just switched on (or woken): say which book and where.
     app.welcome_back(None, 0);
+    // No card and nothing else to read: the "SD card out" window says so.
+    if uploads.is_empty() && card_books.is_empty() && card_cell.borrow().as_ref().is_none_or(|c| !c.present()) {
+        app.no_card();
+    }
     let mut cv = Canvas::new(WIDTH, HEIGHT);
     let mut ui = Ui::new(WIDTH, HEIGHT);
     let mut touch = Touch::default();

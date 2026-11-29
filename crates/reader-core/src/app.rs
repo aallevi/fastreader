@@ -68,6 +68,8 @@ pub enum MenuItem {
     Figures,
     SleepAfter,
     BreakAfter,
+    /// Shows one of the warnings, to see how it looks.
+    TryWarning,
     AutoDim,
     Card,
     ProgressBar,
@@ -125,6 +127,7 @@ pub const MENU: [(&str, &[MenuItem]); 4] = [
             MenuItem::Info,
             MenuItem::Sleep,
             MenuItem::SleepAfter,
+            MenuItem::TryWarning,
         ],
     ),
     ("Book", &[MenuItem::Resume, MenuItem::Chapters, MenuItem::Bookmarks, MenuItem::GoTo, MenuItem::Restart, MenuItem::DeleteBook]),
@@ -251,7 +254,7 @@ pub fn menu_items() -> impl Iterator<Item = MenuItem> {
     MENU.iter().flat_map(|(_, items)| items.iter().copied())
 }
 
-pub const MENU_LEN: u8 = 53;
+pub const MENU_LEN: u8 = 54;
 
 pub fn menu_item(i: u8) -> MenuItem {
     menu_items().nth(i as usize).unwrap_or(MenuItem::Resume)
@@ -288,6 +291,7 @@ impl MenuItem {
             MenuItem::Figures => "Figure references",
             MenuItem::SleepAfter => "Sleep timer",
             MenuItem::BreakAfter => "Break reminder",
+            MenuItem::TryWarning => "Try a warning",
             MenuItem::AutoDim => "Dim when idle",
             MenuItem::Welcome => "Welcome back",
             MenuItem::Position => "Word position",
@@ -336,6 +340,7 @@ impl MenuItem {
             MenuItem::Figures => PickKind::Figures,
             MenuItem::SleepAfter => PickKind::SleepAfter,
             MenuItem::BreakAfter => PickKind::BreakAfter,
+            MenuItem::TryWarning => PickKind::TryWarning,
             MenuItem::AutoDim => PickKind::AutoDim,
             MenuItem::Welcome => PickKind::Welcome,
             MenuItem::Position => PickKind::Position,
@@ -372,6 +377,8 @@ pub enum PickKind {
     Figures,
     SleepAfter,
     BreakAfter,
+    /// Shows one of the warnings, to see how it looks.
+    TryWarning,
     AutoDim,
     Card,
     ProgressBar,
@@ -408,6 +415,7 @@ impl PickKind {
             PickKind::Figures => "Figure references",
             PickKind::SleepAfter => "Sleep timer",
             PickKind::BreakAfter => "Break reminder",
+            PickKind::TryWarning => "Try a warning",
             PickKind::AutoDim => "Dim when idle",
             PickKind::Welcome => "Welcome back",
             PickKind::Position => "Word position",
@@ -874,6 +882,10 @@ pub struct App {
     paused_at: Option<u64>,
     /// The break reminder is on screen ("Sleepy time": a touch or key closes it).
     pub rest_warning: bool,
+    /// "SD card out" is on screen (closes by itself when the card is back).
+    pub card_warning: bool,
+    /// The battery warning on screen is only a demo (Try a warning).
+    warning_demo: bool,
     /// Where the break reminder will stop reading: after this word (a
     /// chapter's, paragraph's or sentence's end near the chosen time).
     break_stop: Option<usize>,
@@ -949,6 +961,8 @@ impl App {
             read_ms: 0,
             paused_at: None,
             rest_warning: false,
+            card_warning: false,
+            warning_demo: false,
             break_stop: None,
             last_input: 0,
             last_activity: 0,
@@ -1003,6 +1017,10 @@ impl App {
         self.last_input = now;
         self.last_activity = now;
         self.undim();
+        if self.card_warning {
+            self.close_card_warning(now);
+            return Feedback::ok(Msg::Shown);
+        }
         if self.low_warning || self.rest_warning {
             // Any key closes the battery warning or the break reminder;
             // ▶ on the break reminder is its "Continue": read on.
@@ -1060,18 +1078,38 @@ impl App {
     /// Library opens so another book can be chosen.
     pub fn card_removed(&mut self, now: u64) {
         self.card = None;
-        let on_card = self.library_info.get(self.settings.book as usize).is_some_and(|b| b.place == Place::Card);
-        if on_card {
+        // A window in the middle of the screen says so; reading a card book
+        // pauses (its OK then opens the Library to choose another).
+        if self.library_info.get(self.settings.book as usize).is_some_and(|b| b.place == Place::Card) {
             self.reader.pause();
-            self.screen = Screen::Menu { sel: menu_start(2) };
-            let _ = self.activate(MenuItem::Library, now);
         }
+        if self.screen.is_overlay() {
+            self.screen = self.home();
+        }
+        self.card_warning = true;
         self.feedback(Feedback::limit(Msg::CardRemoved), now);
+    }
+
+    /// No card at start-up and no other books: the same window.
+    pub fn no_card(&mut self) {
+        self.card_warning = true;
     }
 
     /// The SD card was put back (the platform has rebuilt the library).
     pub fn card_inserted(&mut self, now: u64) {
+        self.card_warning = false;
         self.feedback(Feedback::ok(Msg::CardInserted), now);
+    }
+
+    /// OK on "SD card out": closes it; reading a book that was on the card,
+    /// the Library opens to choose another.
+    fn close_card_warning(&mut self, now: u64) {
+        self.card_warning = false;
+        let on_card = self.library_info.get(self.settings.book as usize).is_some_and(|b| b.place == Place::Card);
+        if on_card && self.library.len() > 1 {
+            self.screen = Screen::Menu { sel: menu_start(2) };
+            let _ = self.activate(MenuItem::Library, now);
+        }
     }
 
     /// Which of the four title-bar menus is open (0 Settings, 1 Book,
@@ -1237,6 +1275,10 @@ impl App {
         self.last_input = now;
         self.last_activity = now;
         self.undim();
+        if self.card_warning {
+            self.close_card_warning(now);
+            return Feedback::ok(Msg::Shown);
+        }
         if self.low_warning || self.rest_warning {
             // A touch closes the battery warning or the break reminder
             // ("OK…", or anywhere); "Continue" also reads on.
@@ -1434,13 +1476,22 @@ impl App {
         // warn once, and sleep a little later with the place saved.
         // Charging (or the level coming back) cancels it.
         let mut battery_paused = false;
-        let sleepy = self.battery.is_some_and(|b| b.sleepy());
+        if self.warning_demo {
+            // A demo: it goes away when closed or when its countdown ends.
+            if !self.low_warning || self.low_sleep_at.is_some_and(|at| now >= at) {
+                self.warning_demo = false;
+                self.low_warning = false;
+                self.low_sleep_at = None;
+                changed = true;
+            }
+        }
+        let sleepy = self.battery.is_some_and(|b| b.sleepy()) && !self.warning_demo;
         if sleepy && self.low_since.is_none() {
             self.low_since = Some(now);
             changed = true;
         }
         let drowsy = self.low_since.is_some_and(|since| now < since + BATTERY_DROWSY_MS);
-        match (sleepy && !drowsy, self.low_sleep_at) {
+        match (sleepy && !drowsy, self.low_sleep_at.filter(|_| !self.warning_demo)) {
             (true, None) => {
                 battery_paused = self.reader.is_playing();
                 self.reader.pause();
@@ -1457,14 +1508,14 @@ impl App {
                 self.low_warning = false;
                 changed = true;
             }
-            (false, Some(_)) if !sleepy => {
+            (false, Some(_)) if !sleepy && !self.warning_demo => {
                 self.low_sleep_at = None;
                 self.low_warning = false;
                 changed = true;
             }
             _ => {}
         }
-        if !sleepy && self.low_since.take().is_some() {
+        if !sleepy && !self.warning_demo && self.low_since.take().is_some() {
             changed = true;
         }
         // Reading reaches a table cell: its grid shows first, for the time
@@ -2063,6 +2114,22 @@ impl App {
     }
 
     fn choose(&mut self, kind: PickKind, sel: u8, now: u64) -> Feedback {
+        if kind == PickKind::TryWarning {
+            // Back to the page, with the chosen window on it (a demo: the
+            // battery one counts down but never puts the reader to sleep).
+            self.close_menu(now);
+            self.reader.pause();
+            match sel {
+                0 => self.rest_warning = true,
+                1 => {
+                    self.low_warning = true;
+                    self.low_sleep_at = Some(now + BATTERY_SLEEP_MS);
+                    self.warning_demo = true;
+                }
+                _ => self.card_warning = true,
+            }
+            return Feedback::ok(Msg::Shown);
+        }
         if kind == PickKind::DeleteWhich {
             // Second step: ask, with "Keep it" chosen until you move.
             self.delete_pending = Some(sel);
@@ -2126,6 +2193,7 @@ impl App {
             PickKind::Welcome => self.settings.welcome = sel,
             PickKind::SleepAfter => self.settings.sleep_after = sel,
             PickKind::BreakAfter => self.settings.break_after = sel,
+            PickKind::TryWarning => {}
             PickKind::Pictures => {
                 self.settings.pacing.picture = sel;
                 self.reader.set_pacing(self.settings.pacing);
@@ -2177,6 +2245,7 @@ impl App {
             PickKind::Welcome => WELCOME_NAMES.len() as u8,
             PickKind::SleepAfter => SLEEP_NAMES.len() as u8,
             PickKind::BreakAfter => BREAK_NAMES.len() as u8,
+            PickKind::TryWarning => 3,
             PickKind::Pace => 2,
             PickKind::Mode => MODE_NAMES.len() as u8,
             PickKind::Spacing => SPACING_NAMES.len() as u8,
@@ -2204,6 +2273,7 @@ impl App {
             PickKind::Welcome => WELCOME_NAMES[i.min(WELCOME_NAMES.len() - 1)].into(),
             PickKind::SleepAfter => SLEEP_NAMES[i.min(SLEEP_NAMES.len() - 1)].into(),
             PickKind::BreakAfter => BREAK_NAMES[i.min(BREAK_NAMES.len() - 1)].into(),
+            PickKind::TryWarning => ["Sleepy time (a break)", "Battery almost empty", "SD card out"][i.min(2)].into(),
             PickKind::Position => POSITION_NAMES[i].into(),
             PickKind::Card => ["Keep everything", "Erase and format"][i.min(1)].into(),
             PickKind::ProgressBar | PickKind::BookInfo => ["Shown", "Hidden"][i.min(1)].into(),
@@ -2290,6 +2360,7 @@ impl App {
             PickKind::Welcome => self.settings.welcome.min(WELCOME_NAMES.len() as u8 - 1),
             PickKind::SleepAfter => self.settings.sleep_after.min(SLEEP_NAMES.len() as u8 - 1),
             PickKind::BreakAfter => self.settings.break_after.min(BREAK_NAMES.len() as u8 - 1),
+            PickKind::TryWarning => 0,
             PickKind::Position => self.settings.position,
             PickKind::Card => 0,
             PickKind::ProgressBar => (!self.settings.progress_bar) as u8,
@@ -2531,6 +2602,23 @@ mod tests {
     }
 
     #[test]
+    fn try_a_warning_shows_each_window_without_side_effects() {
+        let mut a = app();
+        a.battery = Some(Battery { percent: 80, charging: false, millivolts: 3900 });
+        a.screen = Screen::Pick { kind: PickKind::TryWarning, sel: 1, original: 0 };
+        a.handle(Select, 0);
+        a.tick(1_000);
+        a.tick(2_000);
+        assert!(a.low_warning && a.screen == Screen::Reading, "the battery window stays up, on the page");
+        while a.take_effect().is_some() {}
+        a.tick(1_000 + BATTERY_SLEEP_MS);
+        assert!(!a.low_warning && !core::iter::from_fn(|| a.take_effect()).any(|e| e == Effect::Sleep), "a demo: it never sleeps");
+        a.screen = Screen::Pick { kind: PickKind::TryWarning, sel: 2, original: 0 };
+        a.handle(Select, 40_000);
+        assert!(a.card_warning);
+    }
+
+    #[test]
     fn menu_len_matches_groups() {
         assert_eq!(menu_items().count(), MENU_LEN as usize);
     }
@@ -2627,7 +2715,7 @@ mod tests {
         let level = |a: &App| match a.screen { Screen::Menu { sel } => menu_level(sel).into_iter().map(menu_item).collect::<Vec<_>>(), _ => Vec::new() };
         assert_eq!(
             level(&a),
-            [MenuItem::Theme, MenuItem::SubReading, MenuItem::SubScreen, MenuItem::Wifi, MenuItem::SubConnections, MenuItem::Info, MenuItem::Sleep, MenuItem::SleepAfter],
+            [MenuItem::Theme, MenuItem::SubReading, MenuItem::SubScreen, MenuItem::Wifi, MenuItem::SubConnections, MenuItem::Info, MenuItem::Sleep, MenuItem::SleepAfter, MenuItem::TryWarning],
             "Settings: Theme first, Web view just above Connections"
         );
         a.screen = Screen::Menu { sel: menu_index(MenuItem::SubScreen) };
@@ -3155,14 +3243,21 @@ mod tests {
         a.library = alloc::vec!["flash book".into(), "card book".into()];
         a.library_info = alloc::vec![BookInfo { place: Place::Flash, bytes: 1 }, BookInfo { place: Place::Card, bytes: 1 }];
         a.settings.book = 0;
+        a.handle(Select, 5); // playing
         a.card_removed(10);
-        assert_eq!(a.screen, Screen::Reading, "a flash book reads on");
+        assert!(a.card_warning && a.reader.is_playing(), "a flash book reads on, the window says the card is out");
         assert_eq!(a.toast().map(|t| t.feedback.msg), Some(Msg::CardRemoved));
+        a.handle(Menu, 15);
+        assert!(!a.card_warning, "a key closes it");
         a.settings.book = 1;
-        a.handle(Select, 20); // playing
+        a.handle(Select, 20); // playing the card book
         a.card_removed(30);
-        assert!(matches!(a.screen, Screen::Pick { kind: PickKind::Book, .. }), "the card book: the Library opens");
-        assert!(!a.reader.is_playing());
+        assert!(a.card_warning && !a.reader.is_playing() && a.screen == Screen::Reading, "the card book: paused under the window");
+        a.handle(Select, 40);
+        assert!(matches!(a.screen, Screen::Pick { kind: PickKind::Book, .. }), "OK: the Library opens to choose another");
+        a.card_removed(50);
+        a.card_inserted(60);
+        assert!(!a.card_warning, "the card back: the window goes by itself");
     }
 
     #[test]

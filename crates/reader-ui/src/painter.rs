@@ -955,8 +955,13 @@ fn draw_battery(f: &mut Fonts, cv: &mut Canvas, c: &Ctx, b: Battery, right: f32)
 
 /// The battery warning's seconds left, while it shows.
 fn battery_warning(app: &App, now: u64) -> Option<(Sleepy, u64, usize)> {
+    if app.card_warning {
+        return Some((Sleepy::Card, 0, 0));
+    }
     if app.rest_warning {
-        return Some((Sleepy::Break, app.break_minutes() as u64, hat_frame(now)));
+        // (Tried from Settings with no reminder set: as if after half an hour.)
+        let minutes = if app.break_minutes() == 0 { 30 } else { app.break_minutes() };
+        return Some((Sleepy::Break, minutes as u64, hat_frame(now)));
     }
     app.low_sleep_at.filter(|_| app.low_warning).map(|at| (Sleepy::Battery, at.saturating_sub(now).div_ceil(1000), hat_frame(now)))
 }
@@ -967,6 +972,9 @@ fn battery_warning(app: &App, now: u64) -> Option<(Sleepy, u64, usize)> {
 enum Sleepy {
     Battery,
     Break,
+    /// Not sleepy at all: the SD card is out (same window, a card drawn
+    /// instead of the hat).
+    Card,
 }
 
 /// The sleepy nightcap (tools/make_hat.py): frames of colour roles.
@@ -1122,6 +1130,7 @@ fn draw_battery_warning(f: &mut Fonts, cv: &mut Canvas, c: &Ctx, why: Sleepy, n:
     // (Short lines, like an old dungeon game's dialog box.)
     let lines: Vec<String> = match why {
         Sleepy::Battery => [String::from("Battery almost empty."), format!("Sleeping in {n} s,"), String::from("your place is kept."), String::from("Plug in to read on.")].into(),
+        Sleepy::Card => [String::from("The SD card is out."), String::from("Put it back to go on"), String::from("reading; your place"), String::from("is kept.")].into(),
         Sleepy::Break => [String::from("Time for a pause?"), format!("You've done {}", minutes(n)), String::from("of reading."), String::from("Your place is kept,"), String::from("rest your eyes.")].into(),
     };
     let right = r.right() as f32 - l.px(10.0);
@@ -1141,6 +1150,9 @@ fn draw_battery_warning(f: &mut Fonts, cv: &mut Canvas, c: &Ctx, why: Sleepy, n:
     let hat = (body.x + solid / 2 - 15 * k, body.y + body.h / 2 - (26.5 * k as f32) as i32);
     let night = Some((body, text_left - l.i(3.0) - fade, fade));
     if redraw == Redraw::Hat {
+        if why == Sleepy::Card {
+            return Rect::default();
+        }
         return draw_hat(cv, th, hat.0, hat.1, k, frame, panel, night);
     }
     if redraw == Redraw::Window {
@@ -1164,11 +1176,24 @@ fn draw_battery_warning(f: &mut Fonts, cv: &mut Canvas, c: &Ctx, why: Sleepy, n:
         cv.paint_rect(bar, Paint::Vertical(th.bar));
     }
     let title_ink = if win98 { WHITE } else { th.bar_text };
-    f.draw_fit(cv, th.ui.1, l.px(12.0), &up(th, "Sleepy time"), bar.x as f32 + l.px(6.0), bar.cy() + l.px(4.3), bar.w as f32 - l.px(12.0), title_ink);
-    if let Some((sky, black_to, fade)) = night {
+    let title = if why == Sleepy::Card { "SD card" } else { "Sleepy time" };
+    f.draw_fit(cv, th.ui.1, l.px(12.0), &up(th, title), bar.x as f32 + l.px(6.0), bar.cy() + l.px(4.3), bar.w as f32 - l.px(12.0), title_ink);
+    if why == Sleepy::Card {
+        // An SD card: a dark body with its corner cut and a row of contacts.
+        let (w, h) = (l.i(30.0), l.i(38.0));
+        let x = body.x + (text_left - l.i(6.0) - body.x - w) / 2;
+        let y = body.y + (body.h - h) / 2;
+        let ink = if win98 { 0x404040 } else { th.text };
+        cv.shape(&[(x as f32, (y + l.i(8.0)) as f32), ((x + l.i(8.0)) as f32, y as f32), ((x + w) as f32, y as f32), ((x + w) as f32, (y + h) as f32), (x as f32, (y + h) as f32)], ink);
+        for i in 0..4 {
+            cv.fill(Rect::new(x + l.i(11.0) + i * l.i(4.5), y + l.i(3.0), l.i(2.5), l.i(7.0)), panel);
+        }
+    } else if let Some((sky, black_to, fade)) = night {
         draw_space(cv, sky, k, black_to, fade, panel);
     }
-    draw_hat(cv, th, hat.0, hat.1, k, frame, panel, night);
+    if why != Sleepy::Card {
+        draw_hat(cv, th, hat.0, hat.1, k, frame, panel, night);
+    }
     for (n, t) in lines.iter().enumerate() {
         f.draw(cv, th.ui.0, l.px(11.5), t, right - widths[n], lines_top + l.px(11.0) + n as f32 * line, ink);
     }
@@ -1176,7 +1201,7 @@ fn draw_battery_warning(f: &mut Fonts, cv: &mut Canvas, c: &Ctx, why: Sleepy, n:
     // it), or "OK…" and "Continue" (the break: stay paused, or read on).
     let [ok, go_on] = warning_buttons(c);
     let buttons: &[(Rect, &str)] = match why {
-        Sleepy::Battery => &[(go_on, "OK")],
+        Sleepy::Battery | Sleepy::Card => &[(go_on, "OK")],
         Sleepy::Break => &[(ok, "OK…"), (go_on, "Continue")],
     };
     for &(b, label) in buttons {

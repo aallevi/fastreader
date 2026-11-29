@@ -940,13 +940,26 @@ async function loadBooks() {
       ${b.place === 'builtin' ? '' : '<span class="ask"><button class="toggle ren">Rename</button><button class="toggle danger del">Delete</button></span>'}</div>`).join('')
     : '<small>No books yet: add one above.</small>';
   $('bookList').querySelectorAll('.del').forEach(btn => btn.onclick = () => ask(btn));
-  $('bookList').querySelectorAll('.ren').forEach(btn => btn.onclick = async () => {
-    const b = BOOKS.find(x => x.i == btn.closest('.row').dataset.i);
-    const name = prompt('New name for this book:', b.title);
-    if (!name || !name.trim() || name.trim() === b.title) return;
-    const r = await fetch(`/books/rename?i=${b.i}&title=${encodeURIComponent(name.trim())}`, {method: 'POST'});
-    $('delmsg').textContent = r.ok ? `Renamed “${name.trim()}”` : 'Not renamed: ' + await r.text();
-    setTimeout(loadBooks, 800);
+  // Rename in place: the name becomes a text field with Save / Cancel (a
+  // prompt() box doesn't open everywhere, e.g. in the Wi-Fi sign-in sheet).
+  $('bookList').querySelectorAll('.ren').forEach(btn => btn.onclick = () => {
+    const row = btn.closest('.row'), b = BOOKS.find(x => x.i == row.dataset.i);
+    const box = document.createElement('div'); box.className = 'field'; box.style.width = '100%';
+    box.innerHTML = '<input type="text" aria-label="New name"><div class="ask" style="margin-top:6px"><button class="toggle">Cancel</button><button class="toggle">Save</button></div>';
+    const input = box.querySelector('input'); input.value = b.title;
+    row.replaceChildren(box); input.focus(); input.select();
+    const [cancel, save] = box.querySelectorAll('button');
+    cancel.onclick = () => loadBooks();
+    const send = async () => {
+      const name = input.value.trim();
+      if (!name || name === b.title) return loadBooks();
+      save.disabled = true;
+      const r = await fetch(`/books/rename?i=${b.i}&title=${encodeURIComponent(name)}`, {method: 'POST'});
+      $('delmsg').textContent = r.ok ? `Renamed “${name}”` : 'Not renamed: ' + await r.text();
+      setTimeout(loadBooks, 800);
+    };
+    save.onclick = send;
+    input.onkeydown = e => { if (e.key === 'Enter') send(); if (e.key === 'Escape') loadBooks(); };
   });
 }
 function ask(btn) {
