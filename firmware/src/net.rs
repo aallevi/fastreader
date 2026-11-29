@@ -122,7 +122,7 @@ pub fn start(spawner: Spawner, wifi: WIFI<'static>, app: &'static RefCell<App>, 
     let seed = (rng.random() as u64) << 32 | rng.random() as u64;
     // Sockets: one per HTTP worker, plus DHCP.
     let (stack, runner) = embassy_net::new(device, config, mk_static!(StackResources<6>, StackResources::<6>::new()), seed);
-    if let (Some(h), Some(_)) = (&home, &station) {
+    if let (Some(_), Some(_)) = (&home, &station) {
         // The home network: DHCP for an address, the name "fastreader".
         let mut dhcp = embassy_net::DhcpConfig::default();
         dhcp.hostname = "fastreader".try_into().ok();

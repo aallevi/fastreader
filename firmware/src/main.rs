@@ -79,7 +79,7 @@ macro_rules! mk_static {
 #[esp_hal::main]
 async fn main(spawner: Spawner) -> ! {
     // 160 MHz: plenty for a word at a time, and a third less than 240.
-    let p = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::_160MHz));
+    let mut p = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::_160MHz));
     // PSRAM is registered first, so ordinary allocations (books, canvas,
     // glyphs) land there and the internal RAM stays free for the Wi-Fi
     // driver, which asks for internal memory explicitly.
@@ -112,6 +112,9 @@ async fn main(spawner: Spawner) -> ! {
     bl_timer
         .configure(timer::config::Config { duty: timer::config::Duty::Duty8Bit, clock_source: timer::LSClockSource::APBClk, frequency: Rate::from_khz(12) })
         .unwrap();
+    // Pins held through the last sleep (backlight off, amplifier off) are
+    // let go first, or they would stay stuck.
+    Output::new(p.GPIO45.reborrow(), Level::Low, out).set_pad_hold(false);
     let mut backlight = ledc.channel(channel::Number::Channel0, p.GPIO45);
     backlight.configure(channel::config::Config { timer: &bl_timer, duty_pct: 0, drive_mode: DriveMode::PushPull }).unwrap();
 
@@ -147,6 +150,13 @@ async fn main(spawner: Spawner) -> ! {
         Some(c) => println!("card: {} MB, {}, {} books", c.total_mb, if c.formatted() { "FAT" } else { "not formatted" }, card_books.len()),
         None => println!("card: none"),
     }
+
+    // --- Speaker amplifier (FM8002E): off until there is sound to play. Its
+    // SHUTDOWN line (AUDIO_EN, GPIO 1) high = off; left floating it may
+    // sit on and drain the battery.
+    let mut amp_off = Output::new(p.GPIO1, Level::High, out);
+    amp_off.set_pad_hold(false);
+    amp_off.set_high();
 
     // --- Touch (FT6336G).
     let mut tp_rst = Output::new(p.GPIO18, Level::Low, out);
@@ -663,6 +673,17 @@ async fn main(spawner: Spawner) -> ! {
                         delay.delay_millis(20);
                     }
                     delay.delay_millis(150);
+                    // Draw as little as possible while asleep: the backlight pin
+                    // held low (dark, not glowing), the amplifier held off; when
+                    // off for a bag the touch chip hibernates too (only its reset
+                    // wakes it, which every start-up does).
+                    let mut bl = Output::new(unsafe { esp_hal::peripherals::GPIO45::steal() }, Level::Low, out);
+                    bl.set_pad_hold(true);
+                    amp_off.set_high();
+                    amp_off.set_pad_hold(true);
+                    if touch_ok && !touch_wakes {
+                        let _ = i2c.write(TOUCH_ADDR, &[0xA5, 0x03]);
+                    }
                     let wake = esp_hal::gpio::WakeupConfig::default().with_low_power_path(true);
                     boot.listen(esp_hal::gpio::Event::LowLevel);
                     let _ = boot.apply_wakeup_config(&wake);

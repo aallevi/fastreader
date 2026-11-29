@@ -97,6 +97,25 @@
   details.bulk summary { cursor: pointer; padding: 10px 0; color: var(--dim); }
   .drop { border: 2px dashed var(--line); border-radius: var(--r); padding: 14px; text-align: center; color: var(--dim); font-size: 14px; margin: 8px 0; }
   .drop.over { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  /* Plain look: white and grey only, whatever the reader's theme. Thin
+     lines, flat buttons, no gradients or shadows. */
+  :root { --bg: #fff; --page: #fff; --edge: #d6d6d6; --line: #e2e2e2; --text: #222; --dim: #8a8a8a; --heading: #222;
+          --bar: #fff; --bar2: #fff; --bartext: #222; --accent: #555; --accenttext: #fff; --mark: #e6e6e6; --marktext: #222;
+          --btn: #fff; --btnedge: #cfcfcf; --btntext: #222; --sel: #444; --seltext: #fff; --r: 4px;
+          --font: -apple-system, system-ui, "Helvetica Neue", Arial, sans-serif; }
+  header { background: #fff; border-bottom: 1px solid var(--line); }
+  header .stat { color: var(--dim); opacity: 1; }
+  .bar { background: var(--line); }
+  main { border: 0; border-radius: 0; margin-top: 0; }
+  main span.now { background: #e6e6e6; color: #222; }
+  nav { background: #fff; border-top: 1px solid var(--line); box-shadow: none; }
+  nav button { color: #444; }
+  nav button.main { background: #fff; color: #222; border: 1px solid #bbb; border-radius: var(--r); }
+  nav button:active, .icon:active { background: #eee; }
+  aside { box-shadow: none; border-left: 1px solid var(--line); }
+  aside h3 { color: #999; }
+  .toggle:active, .pick:active { filter: none; background: #eee; }
+  a { color: #555; }
 </style>
 </head>
 <body>
