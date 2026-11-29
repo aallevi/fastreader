@@ -39,6 +39,8 @@ pub struct Inbox {
     pub card_added: Option<card::Stored>,
     /// Delete one library book (index), confirmed on the page.
     pub delete: Option<usize>,
+    /// Rename one library book (index, new name).
+    pub rename: Option<(usize, String)>,
     /// Delete every book in one place, confirmed by typing DELETE.
     pub clear: Option<reader_core::app::Place>,
     /// Save (Some) or forget (None) the home network, then restart.
@@ -493,6 +495,21 @@ async fn http(stack: Stack<'static>, app: &'static RefCell<App>, inbox: &'static
             socket.close();
             Timer::after(Duration::from_millis(20)).await;
             socket.abort();
+            continue;
+        }
+        if method == "POST" && path == "/books/rename" {
+            let param = |name: &str| query.split('&').find_map(|kv| kv.strip_prefix(name)?.strip_prefix('='));
+            let ok = match (param("i").and_then(|v| v.parse::<usize>().ok()), param("title").map(reader_ui::web::url_decode)) {
+                (Some(i), Some(t)) if !t.trim().is_empty() => {
+                    inbox.borrow_mut().rename = Some((i, String::from(t.trim())));
+                    true
+                }
+                _ => false,
+            };
+            let reply: &[u8] = if ok { b"HTTP/1.1 202 Accepted\r\nConnection: close\r\n\r\nrenamed" } else { b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\nwhich book, which name?" };
+            let _ = socket.write_all(reply).await;
+            let _ = socket.flush().await;
+            socket.close();
             continue;
         }
         if method == "POST" && (path == "/books/delete" || path == "/books/clear") {

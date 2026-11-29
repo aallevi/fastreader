@@ -928,9 +928,17 @@ async function loadBooks() {
   const size = kb => kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB';
   $('bookList').innerHTML = BOOKS.length ? BOOKS.map(b => `<div class="row" data-i="${b.i}"><label>${htmlEsc(b.title)}
       <small>${PLACES[b.place]} · ${size(b.kb)}${b.open ? ' · open now' : ''}</small></label>
-      ${b.place === 'builtin' ? '' : '<button class="toggle danger del">Delete</button>'}</div>`).join('')
+      ${b.place === 'builtin' ? '' : '<span class="ask"><button class="toggle ren">Rename</button><button class="toggle danger del">Delete</button></span>'}</div>`).join('')
     : '<small>No books yet: add one above.</small>';
   $('bookList').querySelectorAll('.del').forEach(btn => btn.onclick = () => ask(btn));
+  $('bookList').querySelectorAll('.ren').forEach(btn => btn.onclick = async () => {
+    const b = BOOKS.find(x => x.i == btn.closest('.row').dataset.i);
+    const name = prompt('New name for this book:', b.title);
+    if (!name || !name.trim() || name.trim() === b.title) return;
+    const r = await fetch(`/books/rename?i=${b.i}&title=${encodeURIComponent(name.trim())}`, {method: 'POST'});
+    $('delmsg').textContent = r.ok ? `Renamed “${name.trim()}”` : 'Not renamed: ' + await r.text();
+    setTimeout(loadBooks, 800);
+  });
 }
 function ask(btn) {
   const row = btn.closest('.row'), b = BOOKS.find(x => x.i == row.dataset.i);

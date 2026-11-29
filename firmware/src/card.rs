@@ -36,6 +36,9 @@ impl TimeSource for Clock {
     }
 }
 
+/// Book names given on the web page.
+const TITLES: &str = "TITLES.TXT";
+
 /// A book on the card.
 #[derive(Clone)]
 pub struct Stored {
@@ -221,7 +224,42 @@ impl Card {
                 let title = reader_core::Book::parse(&head, &file).title;
                 Stored { title, file, len }
             })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|mut s| {
+                // Names given on the web page (TITLES.TXT) come first.
+                if let Some((_, t)) = self.titles().into_iter().find(|(f, _)| *f == s.file) {
+                    s.title = t;
+                }
+                s
+            })
             .collect()
+    }
+
+    /// Book names given on the web page: TITLES.TXT, a "FILE<tab>Title" line
+    /// each (renaming never rewrites the book itself).
+    fn titles(&mut self) -> Vec<(String, String)> {
+        let mut buf = alloc::vec![0u8; 16 * 1024];
+        let n = self.read_at(TITLES, 0, &mut buf).unwrap_or(0);
+        String::from_utf8_lossy(&buf[..n])
+            .lines()
+            .filter_map(|l| l.split_once('\t'))
+            .map(|(f, t)| (String::from(f), String::from(t)))
+            .collect()
+    }
+
+    /// Gives `file` the name `title` (kept in TITLES.TXT).
+    pub fn rename(&mut self, file: &str, title: &str) -> bool {
+        let mut all = self.titles();
+        all.retain(|(f, _)| f != file);
+        let clean: String = title.chars().filter(|c| !matches!(c, '\t' | '\n' | '\r')).collect();
+        all.push((String::from(file), clean));
+        let text: String = all.iter().map(|(f, t)| alloc::format!("{f}\t{t}\n")).collect();
+        let State::Mounted { vm, dir, .. } = &self.state else { return false };
+        let Ok(f) = vm.open_file_in_dir(*dir, TITLES, Mode::ReadWriteCreateOrTruncate) else { return false };
+        let ok = vm.write(f, text.as_bytes()).is_ok();
+        let _ = vm.close_file(f);
+        ok
     }
 
     /// Reads up to `buf.len()` bytes of `file` from `offset`.

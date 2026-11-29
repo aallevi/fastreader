@@ -582,6 +582,16 @@ async fn main(spawner: Spawner) -> ! {
         }
         // Deleting, confirmed on the page: one book, or every book in one place.
         // Library order: flash uploads first, then the card's books.
+        if let Some((i, title)) = request.rename {
+            // Card books keep their new name in TITLES.TXT on the card.
+            let k = i.wrapping_sub(BOOKS.len()).wrapping_sub(uploads.len());
+            let ok = k < card_books.len() && card_cell.borrow_mut().as_mut().is_some_and(|c| c.rename(&card_books[k].file, &title));
+            if ok {
+                card_books[k].title = title.clone();
+                app.book_renamed(i, title);
+            }
+            println!("library: rename {} {}", i, if ok { "done" } else { "not possible (only books on the card)" });
+        }
         if let Some(i) = request.delete {
             let k = i.wrapping_sub(BOOKS.len());
             let done = if k < uploads.len() {

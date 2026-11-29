@@ -1709,6 +1709,16 @@ impl App {
     /// One book was deleted (the platform already removed it from storage).
     /// Places and bookmarks of the books after it move up with them; if it
     /// was open, the first book opens.
+    /// Library book `i` has a new name (renamed on the web page).
+    pub fn book_renamed(&mut self, i: usize, title: String) {
+        if i == self.settings.book as usize {
+            self.reader.book.title = title.clone();
+        }
+        if let Some(t) = self.library.get_mut(i) {
+            *t = title;
+        }
+    }
+
     pub fn book_removed(&mut self, i: usize, now: u64) {
         if i >= self.library.len() {
             return;

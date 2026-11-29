@@ -72,6 +72,26 @@ fn handle(mut stream: TcpStream, app: &Mutex<App>, books: &Mutex<Vec<PathBuf>>, 
     }
     // Deleting, as on the device: needs the page's confirmation, and only
     // uploaded or card books can go (never the simulator's book folders).
+    // Renaming: the book's title line is rewritten (only books added here
+    // or on the simulated card).
+    if method == "POST" && path == "/books/rename" {
+        let param = |name: &str| query.split('&').find_map(|kv| kv.strip_prefix(name)?.strip_prefix('='));
+        let list = books.lock().unwrap();
+        let (Some(i), Some(title)) = (param("i").and_then(|v| v.parse::<usize>().ok()), param("title").map(reader_ui::web::url_decode)) else {
+            return write!(stream, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\nwhich book, which name?");
+        };
+        let title = title.trim().replace(['\n', '\r'], " ");
+        let Some(file) = list.get(i).filter(|p| p.starts_with(crate::UPLOADS) || p.starts_with(crate::SIM_CARD)) else {
+            return write!(stream, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\nthis book can't be renamed");
+        };
+        let bytes = std::fs::read(file).unwrap_or_default();
+        let rest = if bytes.starts_with(b"<!-- title:") { bytes.iter().position(|&b| b == b'\n').map_or(&bytes[..0], |n| &bytes[n + 1..]) } else { &bytes[..] };
+        let mut out = format!("<!-- title: {title} -->\n").into_bytes();
+        out.extend_from_slice(rest);
+        let _ = std::fs::write(file, out);
+        app.lock().unwrap().book_renamed(i, title);
+        return write!(stream, "HTTP/1.1 202 Accepted\r\nConnection: close\r\n\r\nrenamed");
+    }
     if method == "POST" && (path == "/books/delete" || path == "/books/clear") {
         let param = |name: &str| query.split('&').find_map(|kv| kv.strip_prefix(name)?.strip_prefix('='));
         let deletable = |p: &PathBuf| p.starts_with(crate::UPLOADS) || p.starts_with(crate::SIM_CARD);
