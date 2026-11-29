@@ -286,6 +286,7 @@ async fn main(spawner: Spawner) -> ! {
     let mut blank = false;
     let mut last_battery = 0u64;
     let mut charger = board::Charger::default();
+    let mut gauge = board::Gauge::default();
     let mut next_card_check = 3_000u64;
     let mut px_buf: alloc::vec::Vec<Rgb565> = alloc::vec::Vec::with_capacity((WIDTH * HEIGHT) as usize);
     apply_display(&mut lcd, &mut delay, &mut backlight, &app.settings);
@@ -472,7 +473,7 @@ async fn main(spawner: Spawner) -> ! {
             println!("battery: {:?} mV, {:?}% (charging {})", board::battery_mv(raw), app.battery.map(|b| b.percent), app.battery.is_some_and(|b| b.charging));
             app.battery = board::battery_mv(raw).map(|mv| {
                 let charging = charger.update(mv);
-                Battery { percent: board::battery_percent(mv), charging, millivolts: mv }
+                Battery { percent: gauge.update(mv, charging), charging, millivolts: mv }
             });
             app.device.free_memory_kb = (esp_alloc::HEAP.free() / 1024) as u32;
         }

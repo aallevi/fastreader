@@ -37,9 +37,13 @@ pub fn battery_mv(pin_mv: u16) -> Option<u16> {
     Some(pin_mv * 2)
 }
 
-/// LiPo voltage → rough percentage (resting curve).
+/// LiPo voltage → percentage: a typical single-cell discharge curve (flat
+/// in the middle, steep near empty and full).
 pub fn battery_percent(mv: u16) -> u8 {
-    const CURVE: [(u16, u8); 8] = [(3300, 0), (3500, 5), (3600, 12), (3700, 30), (3800, 55), (3900, 70), (4000, 82), (4150, 100)];
+    const CURVE: [(u16, u8); 12] = [
+        (3300, 0), (3450, 3), (3550, 8), (3650, 18), (3700, 28), (3750, 38),
+        (3800, 48), (3850, 58), (3900, 66), (4000, 79), (4100, 90), (4180, 100),
+    ];
     if mv <= CURVE[0].0 {
         return 0;
     }
@@ -96,5 +100,40 @@ impl Charger {
     fn reset(&mut self, mv: u16) {
         self.recent[0] = mv;
         self.count = 1;
+    }
+}
+
+/// A steady battery level: readings averaged, and on battery the shown
+/// percentage only goes down (a reading a little higher than the last,
+/// as the cell recovers between loads, doesn't make it jump back up).
+/// Charging, or the charger just unplugged, starts it afresh.
+#[derive(Default)]
+pub struct Gauge {
+    avg_mv: Option<u32>,
+    shown: Option<u8>,
+    was_charging: bool,
+}
+
+impl Gauge {
+    pub fn update(&mut self, mv: u16, charging: bool) -> u8 {
+        if charging != self.was_charging {
+            // Plugged or unplugged: the voltage moves a lot; start over.
+            self.avg_mv = None;
+            self.shown = None;
+            self.was_charging = charging;
+        }
+        // An average over roughly the last ten readings.
+        let avg = match self.avg_mv {
+            Some(a) => (a * 9 + mv as u32 * 10) / 10,
+            None => mv as u32 * 10,
+        };
+        self.avg_mv = Some(avg);
+        let pct = battery_percent((avg / 10) as u16);
+        let shown = match self.shown {
+            Some(s) if !charging => s.min(pct),
+            _ => pct,
+        };
+        self.shown = Some(shown);
+        shown
     }
 }
