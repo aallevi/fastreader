@@ -1130,7 +1130,7 @@ fn draw_battery_warning(f: &mut Fonts, cv: &mut Canvas, c: &Ctx, why: Sleepy, n:
     // (Short lines, like an old dungeon game's dialog box.)
     let lines: Vec<String> = match why {
         Sleepy::Battery => [String::from("Battery almost empty."), format!("Sleeping in {n} s,"), String::from("your place is kept."), String::from("Plug in to read on.")].into(),
-        Sleepy::Card => [String::from("The SD card is out."), String::from("Put it back to go on"), String::from("reading; your place"), String::from("is kept.")].into(),
+        Sleepy::Card => [String::from("The SD card is out."), String::from("Put it back to go on"), String::from("reading; your place"), String::from("is kept."), String::from("Tap: another book.")].into(),
         Sleepy::Break => [String::from("Time for a pause?"), format!("You've done {}", minutes(n)), String::from("of reading."), String::from("Your place is kept,"), String::from("rest your eyes.")].into(),
     };
     let right = r.right() as f32 - l.px(10.0);
@@ -1201,7 +1201,8 @@ fn draw_battery_warning(f: &mut Fonts, cv: &mut Canvas, c: &Ctx, why: Sleepy, n:
     // it), or "OK…" and "Continue" (the break: stay paused, or read on).
     let [ok, go_on] = warning_buttons(c);
     let buttons: &[(Rect, &str)] = match why {
-        Sleepy::Battery | Sleepy::Card => &[(go_on, "OK")],
+        Sleepy::Battery => &[(go_on, "OK")],
+        Sleepy::Card => &[], // no button: it goes when the card is back (a tap: another book)
         Sleepy::Break => &[(ok, "OK…"), (go_on, "Continue")],
     };
     for &(b, label) in buttons {
