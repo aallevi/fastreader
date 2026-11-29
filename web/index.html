@@ -302,12 +302,16 @@ const GROUPS = [
     ['chunk', 'Words per flash (word mode)', 'step', 1, v => v], ['phrase', 'Words per group (phrase & page modes)', 'step', 1, v => v],
     ['skip', 'Skip buttons jump', 'skips'], ['context', 'Sentence under the word when paused', 'toggle', ['Off', 'On']]]],
   ['Pauses', [
-    ['comma', 'After , ; :', 'step', 1, X], ['sentence', 'After . ! ?', 'step', 1, X],
+    ['comma', 'After , and dashes (; : a little more)', 'step', 1, X], ['sentence', 'After . ! ?', 'step', 1, X],
     ['paragraph', 'After a paragraph', 'step', 1, X], ['title', 'Chapter titles', 'step', 1, X],
     ['long_words', 'Extra time for long words', 'toggle', ['Off', 'On']], ['ramp', 'Ease in after play', 'toggle', ['Off', 'On']]]],
+  ['Brackets', [
+    ['brackets', 'Show them', 'brackets'],
+    ['asides', '( ) Round', 'bit', 1], ['asides', '[ ] Square', 'bit', 2], ['asides', '{ } Curly', 'bit', 4],
+    ['asides', '< > Angle', 'bit', 8], ['asides', '« » Guillemets', 'bit', 16], ['asides', '“ ” Quotes', 'bit', 32],
+    ['asides', '— — Dashes', 'bit', 64]]],
   ['Look', [
     ['theme', 'Theme', 'themes'], ['font', 'Font', 'fonts'], ['size', 'Text size', 'sizes'],
-    ['brackets', 'Brackets ( ) [ ] { } < > « » (word & phrase modes)', 'brackets'],
     ['pictures', 'Picture time', 'pictures'],
     ['progress_bar', 'Progress bar', 'toggle', ['Hidden', 'Shown']],
     ['blue_blocks', 'Progress blocks (Windows 98)', 'toggle', ['Grey', 'Blue']],
@@ -350,6 +354,11 @@ function renderSettings() {
         minus.onclick = () => setSetting(name, Math.max(f[name].min, v - a));
         plus.onclick = () => setSetting(name, Math.min(f[name].max, v + a));
         box.append(minus, out, plus); row.appendChild(box);
+      } else if (kind === 'bit') {
+        // One kind of aside, a bit of the "asides" setting.
+        const on = (v & a) !== 0, b = document.createElement('button'); b.className = 'toggle';
+        b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.textContent = on ? 'As aside' : 'In the text';
+        b.onclick = () => setSetting(name, on ? v & ~a : v | a); row.appendChild(b);
       } else if (kind === 'toggle') {
         const b = document.createElement('button'); b.className = 'toggle';
         b.setAttribute('aria-pressed', v ? 'true' : 'false'); b.textContent = a[v ? 1 : 0];

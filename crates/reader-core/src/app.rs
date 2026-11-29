@@ -1792,7 +1792,13 @@ impl App {
             self.effect(Effect::Wifi(s.wifi));
         }
         let view_changed = s.mode != self.settings.mode;
+        let asides_changed = s.asides != self.settings.asides;
         self.settings = s;
+        if asides_changed {
+            // Which brackets are asides: the book is read again with it.
+            crate::book::set_aside_kinds(s.asides);
+            self.effect(Effect::OpenBook(s.book));
+        }
         self.reader.set_wpm(s.wpm);
         self.reader.set_pacing(s.pacing);
         self.reader.set_true_pace(s.true_pace);
