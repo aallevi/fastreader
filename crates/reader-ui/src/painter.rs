@@ -1210,6 +1210,32 @@ fn draw_zoom_controls(cv: &mut Canvas, c: &Ctx, area: Rect) {
     }
 }
 
+/// The SD card, pixel art (see draw_battery_warning for the colours).
+const SD_SPRITE: [&str; 22] = [
+    "....oooooooooooo..",
+    "...oLLLLLLLLLLLMo.",
+    "..oLYGoYGoYGoYGgo.",
+    "..oLYGoYGoYGoYGgo.",
+    ".oLMYGoYGoYGoYGgo.",
+    ".oLMggoggoggoggDo.",
+    ".oLRRRRRRRRRRRrDo.",
+    ".oLrrrrrrrrrrrrDo.",
+    ".oLMMMMMMMMMMMMDo.",
+    ".oLMMMMMMMMMMMMDo.",
+    ".oLMMMLLLLLLMMMDo.",
+    ".oLMMMLMMMMDMMMDo.",
+    ".oLMMMLMMMMDMMMDo.",
+    ".oLMMMLDDDDDMMMDo.",
+    ".oLMMMMMMMMMMMMDo.",
+    ".oLMMMMMMMMMMMMDo.",
+    ".oLMMMMMMMMMMMMDo.",
+    ".oLMMMMMMMMMMMMDo.",
+    ".oLMMMMMMMMMMMMDo.",
+    ".oLDDDDDDDDDDDDDo.",
+    ".oDDDDDDDDDDDDDDo.",
+    "..oooooooooooooo..",
+];
+
 /// How much of the warning to draw again.
 #[derive(Clone, Copy, PartialEq)]
 enum Redraw {
@@ -1287,14 +1313,28 @@ fn draw_battery_warning(f: &mut Fonts, cv: &mut Canvas, c: &Ctx, why: Sleepy, n:
     let title = if why == Sleepy::Card { "SD card" } else { "Sleepy time" };
     f.draw_fit(cv, th.ui.1, l.px(12.0), &up(th, title), bar.x as f32 + l.px(6.0), bar.cy() + l.px(4.3), bar.w as f32 - l.px(12.0), title_ink);
     if why == Sleepy::Card {
-        // An SD card: a dark body with its corner cut and a row of contacts.
-        let (w, h) = (l.i(30.0), l.i(38.0));
+        // An SD card in pixel art, lit hard from the top left: a grey body,
+        // gold contacts, red plastic between them and the body.
+        let k = (l.px(2.0).round() as i32).max(1);
+        let (w, h) = (SD_SPRITE[0].len() as i32 * k, SD_SPRITE.len() as i32 * k);
         let x = body.x + (text_left - l.i(6.0) - body.x - w) / 2;
         let y = body.y + (body.h - h) / 2;
-        let ink = if win98 { 0x404040 } else { th.text };
-        cv.shape(&[(x as f32, (y + l.i(8.0)) as f32), ((x + l.i(8.0)) as f32, y as f32), ((x + w) as f32, y as f32), ((x + w) as f32, (y + h) as f32), (x as f32, (y + h) as f32)], ink);
-        for i in 0..4 {
-            cv.fill(Rect::new(x + l.i(11.0) + i * l.i(4.5), y + l.i(3.0), l.i(2.5), l.i(7.0)), panel);
+        for (j, row) in SD_SPRITE.iter().enumerate() {
+            for (i, ch) in row.bytes().enumerate() {
+                let colour = match ch {
+                    b'o' => 0x181818,
+                    b'L' => 0xC8C8C8,
+                    b'M' => 0x8C8C8C,
+                    b'D' => 0x505050,
+                    b'Y' => 0xFFE26E,
+                    b'G' => 0xD4A017,
+                    b'g' => 0x825F0F,
+                    b'R' => 0xBE1E1E,
+                    b'r' => 0x6E0F0F,
+                    _ => continue,
+                };
+                cv.fill(Rect::new(x + i as i32 * k, y + j as i32 * k, k, k), colour);
+            }
         }
     } else if let Some((sky, black_to, fade)) = night {
         draw_space(cv, sky, k, black_to, fade, panel);
