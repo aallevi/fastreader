@@ -886,6 +886,9 @@ pub struct App {
     pub card_warning: bool,
     /// The battery warning on screen is only a demo (Try a warning).
     warning_demo: bool,
+    /// A book being opened (big ones take a moment, the reader can't
+    /// answer meanwhile): a small box in the middle says so.
+    pub opening: Option<u8>,
     /// Where the break reminder will stop reading: after this word (a
     /// chapter's, paragraph's or sentence's end near the chosen time).
     break_stop: Option<usize>,
@@ -963,6 +966,7 @@ impl App {
             rest_warning: false,
             card_warning: false,
             warning_demo: false,
+            opening: None,
             break_stop: None,
             last_input: 0,
             last_activity: 0,
@@ -1422,8 +1426,13 @@ impl App {
 
     /// "Opening <title>…" in the title bar, for the platform to show before
     /// a slow load.
-    pub fn show_opening(&mut self, i: u8, now: u64) {
-        self.feedback(Feedback::ok(Msg::Opening(i)), now);
+    pub fn show_opening(&mut self, i: u8, _now: u64) {
+        self.opening = Some(i);
+    }
+
+    /// The book is open: the "Opening…" box goes.
+    pub fn opened(&mut self) {
+        self.opening = None;
     }
 
     fn feedback(&mut self, fb: Feedback, now: u64) -> Feedback {

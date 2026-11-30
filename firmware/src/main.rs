@@ -663,6 +663,7 @@ async fn main(spawner: Spawner) -> ! {
                     flush!(damage);
                     app.park_book(); // free the old book first: memory is tight
                     app.open_book(open_book(i, &mut flash, &uploads, &card_books), i);
+                    app.opened();
                     save_positions(&mut flash, &app.positions);
                     ui.invalidate();
                 }

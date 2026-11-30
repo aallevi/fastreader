@@ -63,6 +63,8 @@ struct View {
     welcome: Option<Option<u64>>,
     /// A notice (a new version) over the reading screen.
     notice: bool,
+    /// "Opening <title>…" in the middle (while a book loads).
+    opening: Option<u8>,
     /// "Sleepy time" on screen: which (battery or break), the number in its
     /// text (seconds left, or minutes read), and its hat's frame.
     warning: Option<(Sleepy, u64, usize)>,
@@ -195,6 +197,7 @@ impl Ui {
             corner: place_bookmarked(app),
             welcome: app.welcome.map(|w| w.away(now).map(|ms| ms / 60_000)),
             notice: app.notice.is_some(),
+            opening: app.opening,
             warning: battery_warning(app, now),
             list: {
                 let b = &app.reader.book;
@@ -205,7 +208,7 @@ impl Ui {
         };
         let old = self.last.take();
         // A bookmark appearing or going is rare: repaint all, simply.
-        let full = old.as_ref().is_none_or(|o| o.look != view.look || o.frame != view.frame || o.corner != view.corner || o.welcome != view.welcome || o.notice != view.notice || o.warning.is_some() != view.warning.is_some() || o.list != view.list || o.table != view.table);
+        let full = old.as_ref().is_none_or(|o| o.look != view.look || o.frame != view.frame || o.corner != view.corner || o.welcome != view.welcome || o.notice != view.notice || o.opening != view.opening || o.warning.is_some() != view.warning.is_some() || o.list != view.list || o.table != view.table);
         let f = &mut self.fonts;
         let word_box = &mut self.word_box;
         let mut damage = Vec::new();
@@ -344,6 +347,12 @@ impl Ui {
             let p = paper(th, &l);
             let area = Rect::new(l.word.x, l.word.y, l.word.w, l.context.bottom() - l.word.y).intersect(&p);
             self.caption_button = Some(caption_button_rect(&l, area, &mut self.fonts, th));
+        }
+        // Opening a book: a small box in the middle, on top (the reader can't
+        // answer until the book is in).
+        if let Some(i) = view.opening.filter(|_| full) {
+            let ctx = Ctx { th, l: &l, app, now };
+            damage.push(draw_opening(&mut self.fonts, cv, &ctx, i));
         }
         // The battery warning sits on top of everything: drawn again after
         // anything changed, and as it counts down.
@@ -1100,6 +1109,30 @@ fn minutes(n: u64) -> String {
         (h, 0) => format!("{h} hours"),
         (h, m) => format!("{h} h {m} min"),
     }
+}
+
+/// "Opening" and the book's title, in a small box in the middle of the
+/// stage: unobtrusive, but clear that the reader is busy.
+fn draw_opening(f: &mut Fonts, cv: &mut Canvas, c: &Ctx, i: u8) -> Rect {
+    let (th, l, app) = (c.th, c.l, c.app);
+    let stage = l.word.union(&l.context).intersect(&paper(th, l));
+    let title = app.library.get(i as usize).map_or("the book", |t| t.as_str());
+    let (w, h) = (l.i(210.0).min(stage.w - l.i(20.0)), l.i(46.0));
+    let r = Rect::new(stage.cx() as i32 - w / 2, stage.cy() as i32 - h / 2, w, h);
+    let win98 = th.chrome == Chrome::Win98;
+    let (panel, ink) = if win98 { (0xC0C0C0, BLACK) } else { (th.page, th.text) };
+    if win98 {
+        cv.fill(r, panel);
+        bevel(cv, r, false);
+    } else {
+        cv.rrect(r, th.radius, Paint::Solid(panel));
+        cv.rrect_stroke(r, th.radius, th.dim);
+    }
+    let x = r.x as f32 + l.px(12.0);
+    let max = r.w as f32 - l.px(24.0);
+    f.draw_fit(cv, th.ui.0, l.px(11.0), "Opening…", x, r.y as f32 + l.px(17.0), max, th.dim);
+    f.draw_fit(cv, th.ui.1, l.px(12.5), title, x, r.y as f32 + l.px(35.0), max, ink);
+    r
 }
 
 /// How much of the warning to draw again.
