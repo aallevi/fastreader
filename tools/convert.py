@@ -3,7 +3,8 @@
     tools/.venv/bin/python tools/convert.py book.epub [more files...] [--out books/private]
 
 Output is plain text with a light Markdown subset (what reader-core reads):
-  # Chapter title        headings (stay on screen longer, shown bold)
+  # Chapter title        headings (stay on screen longer, shown bold);
+  ## Section             ## and ### for sections, kept from the source
   **bold**  *italic*     kept from the source fonts / tags
   blank line             paragraph break
 
@@ -58,7 +59,7 @@ class XhtmlText(HTMLParser):
         self.line = []
         self.stack = []
         self.skip = 0
-        self.heading = False
+        self.heading = 0  # h1–h4: its level, kept as # to ####
         self.bold_classes, self.italic_classes = bold_classes, italic_classes
         # picture(src) -> "{image:N}" or "" for an <img>/<image>.
         self.picture = picture
@@ -94,7 +95,7 @@ class XhtmlText(HTMLParser):
             return
         if text:
             if self.heading:
-                self.out.append("# " + re.sub(r"\*+", "", text))
+                self.out.append("#" * self.heading + " " + re.sub(r"\*+", "", text))
             elif self.marker:
                 self.out.append(self.marker + " " + text)
                 self.marker = ""
@@ -154,7 +155,7 @@ class XhtmlText(HTMLParser):
         if tag in self.BLOCK or tag in self.HEAD:
             self.flush()
             if tag in self.HEAD:
-                self.heading = True
+                self.heading = int(tag[1])
         if tag != "br":
             self.stack.append((tag, classes))
 
@@ -210,7 +211,7 @@ class XhtmlText(HTMLParser):
                 break
         if tag in self.BLOCK or tag in self.HEAD:
             self.flush()
-            self.heading = False
+            self.heading = 0
 
     def handle_data(self, data):
         if self.skip:
@@ -473,7 +474,8 @@ def pdf(path: Path, images: Images):
                 repeats[norm("".join(s["text"] for s in spans))] += 1
     noise = {k for k, n in repeats.items() if n >= 3}
 
-    toc_titles = {(p - 1, re.sub(r"\s+", " ", t.strip().lower())) for _, t, p in d.get_toc() if p > 0}
+    # The outline's titles, with their depth (a section under a chapter: ##).
+    toc_titles = {(p - 1, re.sub(r"\s+", " ", t.strip().lower())): lvl for lvl, t, p in d.get_toc() if p > 0}
     out = []
     para = []
     last_block = None
@@ -531,7 +533,7 @@ def pdf(path: Path, images: Images):
             is_toc = (pno, re.sub(r"\s+", " ", t.lower())) in toc_titles
             if is_toc or (size >= body * 1.25 and letters >= 3 and len(t) < 90 and not t.endswith(("-", "‐"))):
                 end_para()
-                out.append("# " + clean(t).strip())
+                out.append("#" * min(toc_titles.get((pno, re.sub(r"\s+", " ", t.lower())), 1), 4) + " " + clean(t).strip())
                 last_block = None
                 continue
             if block != last_block:
@@ -567,7 +569,7 @@ def join_broken(paras):
     for p in paras:
         prev = out[-1] if out else ""
         start = p.lstrip("*_ ")
-        if (prev and not prev.startswith(("# ", "{image:")) and not p.startswith(("# ", "{image:"))
+        if (prev and not re.match(r"#{1,6} |\{image:", prev) and not re.match(r"#{1,6} |\{image:", p)
                 and not re.search(r"[.!?…:;»”\"')\]]\**$", prev) and start[:1].islower()):
             out[-1] = prev + " " + p
         else:
@@ -630,7 +632,7 @@ def main():
         head = f"<!-- title: {title} -->\n" + (f"<!-- author: {author} -->\n" if author else "") + images.header()
         dest.write_bytes(f"{head}{text}".encode() + images.section())
         words = len(text.split())
-        heads = text.count("\n# ") + text.startswith("# ")
+        heads = len(re.findall(r"(?m)^#{1,6} ", text))
         pics = f", {len(images.items)} pictures ({images.used // 1024} KB)" if images.items else ""
         print(f"{dest}  {words} words, {heads} headings{pics}  ({title})")
 

@@ -111,7 +111,7 @@ function toMarkup(doc, docPath) {
         marker = pad + (parseInt(list.getAttribute('start') || '1', 10) + items.indexOf(el)) + '. ';
       } else marker = pad + '• ';
     }
-    out.push(/^h[1-4]$/.test(el.localName) ? '# ' + text.replace(/\*/g, '') : marker + text);
+    out.push(/^h[1-4]$/.test(el.localName) ? '#'.repeat(+el.localName[1]) + ' ' + text.replace(/\*/g, '') : marker + text);
   }
   // An opening bracket or quote before bold/italic markers goes inside them
   // ("(**check**)" -> "**(check**)"): the reader reads markers at a word's start.
@@ -198,7 +198,7 @@ function joinBroken(paras) {
   const out = [];
   for (const p of paras) {
     const prev = out[out.length - 1];
-    const special = t => t.startsWith('# ') || t.startsWith('{image:');
+    const special = t => /^#{1,6} /.test(t) || t.startsWith('{image:');
     if (prev && !special(prev) && !special(p) && !/[.!?…:;»”"')\]]\**$/.test(prev) && /^[*_ ]*\p{Ll}/u.test(p))
       out[out.length - 1] = prev + ' ' + p;
     else out.push(p);
@@ -222,8 +222,9 @@ async function pdfToMarkup(file, progress) {
   const title = (meta?.info?.Title || file.name.replace(/\.pdf$/i, '').split(' -- ')[0]).trim();
   const author = (meta?.info?.Author || '').trim();
   const norm = t => t.trim().toLowerCase().replace(/\s+/g, ' ');
-  const tocTitles = new Set();
-  const walkToc = items => (items || []).forEach(o => { tocTitles.add(norm(o.title)); walkToc(o.items); });
+  // The outline's titles, with their depth (a section under a chapter: ##).
+  const tocTitles = new Map();
+  const walkToc = (items, d = 1) => (items || []).forEach(o => { if (!tocTitles.has(norm(o.title))) tocTitles.set(norm(o.title), d); walkToc(o.items, d + 1); });
   walkToc(await doc.getOutline().catch(() => null));
 
   // 1. Every page's lines: text spans with size, style, position.
@@ -407,7 +408,7 @@ async function pdfToMarkup(file, progress) {
       const letters = (t.match(/\p{L}/gu) || []).length;
       if (tocTitles.has(norm(t)) || (l.size >= body * 1.25 && letters >= 3 && t.length < 90 && !/[-‐]$/.test(t))) {
         endPara();
-        out.push('# ' + t.replace(/[*_]/g, ''));
+        out.push('#'.repeat(Math.min(tocTitles.get(norm(t)) || 1, 4)) + ' ' + t.replace(/[*_]/g, ''));
         prev = null;
         continue;
       }

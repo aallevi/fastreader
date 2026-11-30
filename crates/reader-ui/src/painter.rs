@@ -2271,8 +2271,8 @@ fn draw_status(f: &mut Fonts, cv: &mut Canvas, c: &Ctx) {
     };
     let left = up(th, &left);
     let lw = f.draw_fit(cv, th.ui.0, px, &left, bar.x as f32, base, bar.w as f32, th.dim);
-    if let Some(ci) = b.chapter_index(app.reader.pos()) {
-        let s = up(th, &format!("ch. {} / {}", ci + 1, b.chapters().len()));
+    if let Some((n, of)) = b.chapter_number(app.reader.pos()) {
+        let s = up(th, &format!("ch. {n} / {of}"));
         let w = f.measure(th.ui.0, px, &s);
         if w < bar.w as f32 - lw - l.px(12.0) {
             f.draw(cv, th.ui.0, px, &s, bar.right() as f32 - w, base, th.dim);
@@ -2379,8 +2379,8 @@ fn numbers_98(f: &mut Fonts, cv: &mut Canvas, c: &Ctx, info: Rect) {
     let pad = l.px(5.0);
     let avail = info.w as f32 - 2.0 * pad;
     let lw = f.draw_fit(cv, th.ui.0, px, &left, info.x as f32 + pad, base, avail, BLACK);
-    if let Some(ci) = b.chapter_index(app.reader.pos()) {
-        let s = format!("ch. {} / {}", ci + 1, b.chapters().len());
+    if let Some((n, of)) = b.chapter_number(app.reader.pos()) {
+        let s = format!("ch. {n} / {of}");
         let cw = f.measure(th.ui.0, px, &s);
         if cw < avail - lw - l.px(12.0) {
             f.draw(cv, th.ui.0, px, &s, info.right() as f32 - pad - cw, base, BLACK);

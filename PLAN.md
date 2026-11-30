@@ -25,6 +25,7 @@
    - Done: the **sleep timer** (Settings > Sleep timer, default 10 minutes; deep sleep with the place saved, BOOT or a touch wakes it).
    - Done: the reader on the normal build (Wi-Fi off until Web view is chosen), dim when idle, Web view off when unused (10 minutes), the battery level in colour, and the processor at 160 MHz: measured on the reader (selftest, 7 s of steady reading), a word frame takes 13.7 ms median at 160 MHz against 11.7 ms at 240 (phrases 18, ticker 23, page turns 33 ms), well within a word's ~126 ms at 475 wpm.
    - Light sleep between words and while paused; the touch chip's low-power mode and its interrupt pin to wake, instead of polling 100 times a second.
+   - Done: BOOT held 2 s turns it off for real (no touch wakes it; tested 2026-11-30).
    - Measure each state with a USB power meter and put the real numbers (hours of reading, days asleep) in the README.
    - True off: deep sleep still leaves the board's regulator, charger and touch chip drawing a few mA; a small slide switch on the battery lead for storage.
    - Calibrate the battery reading once a LiPo is connected (GPIO 9 reads full scale on USB).
@@ -41,6 +42,7 @@
    - The app is mainly a hub that groups libraries (each reader's books, Zotero, feeds), and a library of its own for files that have no other home.
    - It handles reading tools (speed readers: the devices, the Mac's own reader view).
    - Every reader gets a hash (a stable identity, from pairing) and a custom name.
+   - To plan further with the user before building (waiting), and the rename to Storno across the project (repo, app, reader, Wi-Fi name) to be agreed first.
 3. **The Mac app as reader and readers manager.** The Mac app is one reader among the others and the place that runs them all.
    - Finding a reader: first look for it on the home Wi-Fi (fastreader.local); if it isn't there, look for the reader's own network ("FastReader") and offer to join it for the moment needed, then go back to the home network.
    - Readers: find the physical readers on the home Wi-Fi (fastreader.local) or by USB, pair each once with a code shown on its screen, name them; see each one's battery, version, card space used and free, and its books.
@@ -54,18 +56,24 @@
    - The app offers each reader the matching firmware when a new version is out, with its changes, like its own update notice.
    - Built with **Tauri** (decided 2026-11-24): a Rust program with web-page screens in a native Mac window (the system's web engine, ~10 MB, DMG, built-in updater). The reading view is the WebAssembly reader of the browser demo, the manager screens reuse the phone page's controls and converters, so the Mac app, the phone page and the demo look and behave alike.
    - Order: Articles/RSS (item 2) are built inside the manager, fetched and converted on the Mac and sent to each reader; the reader fetching by itself over Wi-Fi comes later.
-4. **Try it without the device**: the browser demo is built (docs/demo: the reader compiled to WebAssembly, mouse/touch/keys, settings and added EPUB/PDF/text books kept, fills the page or shows a chosen display's resolution); next, publish it on GitHub Pages, EPUB/PDF in the demo (the phone page's converters), and a one-click web flasher with ready firmware for people who have the board.
-5. **The reader speaks** (audio add-on). The board has an ES8311 codec and an FM8002E amplifier (1.5 W into 8 Ω) wired to a mono speaker connector (JP3); there is **no headphone jack**, and the ESP32-S3 has no Bluetooth Classic, so no Bluetooth earbuds.
+4. **A real conversion engine** (waiting for example books from the user: titles or files that convert badly). Pictures already get their EPUB alt text as descriptions; PDFs still get none.
+   - PDF captions: find the caption under or beside each picture ("Figure 3. …", a smaller line just below it) and keep it as the picture's description.
+   - A conversion report for every book: chapters and sections found, pictures with and without descriptions, tables, lists, anything dropped (publisher pages, running headers), so a bad conversion shows at once.
+   - A test shelf: the user's problem books, converted on every change and compared with the last good result.
+   - Pandoc as the base for EPUB, DOCX, HTML and LaTeX (a sturdier reading of each format), with our own steps (verse, asides, pictures, captions) on top.
+   - Done: sections and sub-sections (2026-11-30): headings keep their level (##, ###), counted from the book's own top level; the Chapters menu indents them, "ch. 3 / 13" counts chapters only, section titles hold half a chapter title's extra time, sub-sections a quarter.
+5. **Try it without the device**: the browser demo is built (docs/demo: the reader compiled to WebAssembly, mouse/touch/keys, settings and added EPUB/PDF/text books kept, fills the page or shows a chosen display's resolution); next, publish it on GitHub Pages, EPUB/PDF in the demo (the phone page's converters), and a one-click web flasher with ready firmware for people who have the board.
+6. **The reader speaks** (audio add-on). The board has an ES8311 codec and an FM8002E amplifier (1.5 W into 8 Ω) wired to a mono speaker connector (JP3); there is **no headphone jack**, and the ESP32-S3 has no Bluetooth Classic, so no Bluetooth earbuds.
    - Speaker: a small 8 Ω speaker on JP3; the amplifier is enabled by pulling its SHUTDOWN pin low.
    - Earbuds, wired: a 3.5 mm jack on the speaker output through a resistor attenuator (mono in both ears; the output is bridged, so neither wire goes to ground), or a small I2S DAC board with its own jack if free pins allow.
    - Earbuds, wireless: through the phone page. **Done:** 🔊 Read aloud on the phone page: the phone's voice reads sentence by sentence from the reader's place, at the reader's speed, and the reader shows each word as it is spoken.
    - Sound: MP3 audiobooks from the card, or speech generated on the Mac, with word timings so the screen follows the voice.
-6. **Library, new look** (after the audio add-on): a clearer list showing each book's author, progress, last opened, and whether it has audio or a second language.
+7. **Library, new look** (after the audio add-on): a clearer list showing each book's author, progress, last opened, and whether it has audio or a second language.
    - Not only books: articles saved from the web and RSS feed items live in the library too, in their own shelves (Books, Articles, each feed), with source, date and read state; unread first, "Clear old articles" at hand.
-7. **Lists and tables**: done in word and phrase mode (tables below the word or flashed), navigation (a table is a sentence, a cell a word), the converters (EPUB lists and tables, PDF tables on the Mac) and the phone page's book view. Still to do: page view indents list items and lays tables out as a grid; PDF tables in the phone page's converter.
-8. **Read state for books**: unread / reading / finished. Reaching the end offers "Mark as finished"; it can also be toggled from the Book menu and from the Library (and the phone page); finished books are marked in the list and their progress kept.
-9. **Zotero / server library**: browse and download books from the Asus server over Tailscale, convert on the server, send to the reader.
-10. Finnegans Wake (public domain in the EU since 2012; keep out of public repos until 2035 for the US).
+8. **Lists and tables**: done in word and phrase mode (tables below the word or flashed), navigation (a table is a sentence, a cell a word), the converters (EPUB lists and tables, PDF tables on the Mac) and the phone page's book view. Still to do: page view indents list items and lays tables out as a grid; PDF tables in the phone page's converter.
+9. **Read state for books**: unread / reading / finished. Reaching the end offers "Mark as finished"; it can also be toggled from the Book menu and from the Library (and the phone page); finished books are marked in the list and their progress kept.
+10. **Zotero / server library**: browse and download books from the Asus server over Tailscale, convert on the server, send to the reader.
+11. Finnegans Wake (public domain in the EU since 2012; keep out of public repos until 2035 for the US).
 
 ## Later
 - Procedural backgrounds that move slowly (fusing bubbles, merging colours) behind the page.

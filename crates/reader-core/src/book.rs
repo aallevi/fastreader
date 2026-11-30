@@ -273,12 +273,15 @@ pub struct Book {
     pacing: Pacing,
     /// (first word, title) of every heading, for the Chapters menu.
     chapters: Vec<(u32, String)>,
+    /// Each heading's level: 0 a chapter, 1 a section, 2 a sub-section.
+    levels: Vec<u8>,
 }
 
 impl Book {
     pub fn new(title: impl Into<String>, source: &str) -> Self {
-        let (text, mut words, captions, lists, tables) = tokenize(source);
+        let (text, mut words, captions, lists, tables, heads) = tokenize(source);
         let mut chapters: Vec<(u32, String)> = Vec::new();
+        let mut levels: Vec<u8> = Vec::new();
         let mut i = 0;
         while i < words.len() {
             if words[i].style.heading() {
@@ -296,12 +299,19 @@ impl Book {
                     }
                 }
                 chapters.push((start as u32, t));
+                levels.push(heads.iter().find(|h| h.0 == start as u32).map_or(1, |h| h.1));
             } else {
                 i += 1;
             }
         }
+        // Levels counted from the book's own top level (many EPUBs title
+        // their chapters with ##): 0 a chapter, 1 a section, 2 below.
+        let top = levels.iter().copied().min().unwrap_or(1);
+        for l in &mut levels {
+            *l = (*l - top).min(2);
+        }
         mark_asides(&text, &mut words);
-        let mut b = Book { title: title.into(), author: String::new(), stand_in: false, sharp_from: None, lists, tables, figure_refs: Vec::new(), images: Pictures::Memory(Vec::new()), captions, text, words, cum: Vec::new(), chapters, pacing: Pacing::default() };
+        let mut b = Book { title: title.into(), author: String::new(), stand_in: false, sharp_from: None, lists, tables, figure_refs: Vec::new(), images: Pictures::Memory(Vec::new()), captions, text, words, cum: Vec::new(), chapters, levels, pacing: Pacing::default() };
         b.figure_refs = b.find_figure_refs();
         b.set_pacing(&Pacing::default());
         b
@@ -527,9 +537,18 @@ impl Book {
             .find(|l| l.items[0].0 <= n + 1 && n + 1 < l.end)
             .and_then(|l| l.items.iter().position(|it| it.0 == n + 1).filter(|&k| k > 0 && l.levels.get(k) != l.levels.get(k - 1)))
             .map_or(0, |_| 100);
+        // A section's title holds half a chapter's extra time, a
+        // sub-section's a quarter.
+        let own = match self.chapter_index(i).map(|c| self.chapter_level(c)) {
+            Some(l) if l > 0 && w.style.heading() => {
+                let plain = Word { style: w.style.with(Style::HEADING, false), ..*w }.weight(p);
+                plain + (w.weight(p).saturating_sub(plain) >> l)
+            }
+            _ => w.weight(p),
+        };
         match self.tables.iter().find(|t| t.cells[0].0 <= n && n < t.end) {
-            Some(t) => w.weight(p) * 2 + if p.table_flash && t.cells.iter().any(|c| c.0 == n) { 100 } else { 0 },
-            None => w.weight(p) + level_change,
+            Some(t) => own * 2 + if p.table_flash && t.cells.iter().any(|c| c.0 == n) { 100 } else { 0 },
+            None => own + level_change,
         }
     }
 
@@ -623,9 +642,27 @@ impl Book {
         &self.chapters
     }
 
+    /// Heading `c`'s level: 0 a chapter, 1 a section, 2 a sub-section.
+    pub fn chapter_level(&self, c: usize) -> u8 {
+        self.levels.get(c).copied().unwrap_or(0)
+    }
+
+    /// Which chapter (sections not counted) word `i` is in, and how many
+    /// chapters there are: for "ch. 3 / 13".
+    pub fn chapter_number(&self, i: usize) -> Option<(usize, usize)> {
+        let c = self.chapter_index(i)?;
+        let n = self.levels[..=c].iter().filter(|&&l| l == 0).count().max(1);
+        Some((n, self.chapter_count()))
+    }
+
+    /// How many chapters (sections not counted).
+    pub fn chapter_count(&self) -> usize {
+        self.levels.iter().filter(|&&l| l == 0).count()
+    }
+
     /// Index into [`Book::chapters`] of the chapter containing word `i`.
     pub fn chapter_index(&self, i: usize) -> Option<usize> {
-        self.chapters.iter().rposition(|(start, _)| *start as usize <= i)
+        self.chapters.partition_point(|(start, _)| *start as usize <= i).checked_sub(1)
     }
 
     /// First word of the chapter containing `i`, if inside one.
@@ -846,7 +883,9 @@ fn table_row(line: &str) -> Option<Vec<&str>> {
     Some(cells)
 }
 
-fn tokenize(source: &str) -> (ChunkedText, Chunked<Word>, Captions, Vec<List>, Vec<Table>) {
+/// Also returns each heading's first word and its number of `#`s.
+fn tokenize(source: &str) -> (ChunkedText, Chunked<Word>, Captions, Vec<List>, Vec<Table>, Vec<(u32, u8)>) {
+    let mut heads: Vec<(u32, u8)> = Vec::new();
     let mut text = ChunkedText::default();
     let mut words: Chunked<Word> = Chunked::new();
     let mut style = Style::PLAIN;
@@ -1086,6 +1125,7 @@ fn tokenize(source: &str) -> (ChunkedText, Chunked<Word>, Captions, Vec<List>, V
             }
         }
         if heading && words.len() > first_word {
+            heads.push((first_word as u32, first.len() as u8));
             words.last_mut().unwrap().pause = Pause::Paragraph;
         }
         if row {
@@ -1117,7 +1157,7 @@ fn tokenize(source: &str) -> (ChunkedText, Chunked<Word>, Captions, Vec<List>, V
     tables.retain(|t| !t.cells.is_empty());
     text.shrink_to_fit();
     words.shrink_to_fit();
-    (text, words, captions, lists, tables)
+    (text, words, captions, lists, tables, heads)
 }
 
 #[derive(Clone, Copy)]
@@ -1545,6 +1585,19 @@ mod tests {
         assert_eq!(s[4], (false, true, false));
         // `_words_*` closes the inner italic then the outer one; both toggles land.
         assert_eq!(s[6], (false, false, false));
+    }
+
+    #[test]
+    fn sections_are_levels_under_their_chapter() {
+        let b = Book::new("t", "## One\nA b.\n\n### Part\nC d.\n\n#### Bit\nE.\n\n## Two\nF.");
+        assert_eq!((0..4).map(|c| b.chapter_level(c)).collect::<Vec<_>>(), [0, 1, 2, 0], "## is this book's top level");
+        assert_eq!(b.chapter_count(), 2);
+        assert_eq!(b.chapter_number(5), Some((1, 2)), "a section counts as its chapter");
+        assert_eq!(b.chapter_number(b.len() - 1), Some((2, 2)));
+        let p = Pacing::default();
+        let w = |i: usize| b.weight_from(i) - b.weight_from(i + 1);
+        let (ch, sec, sub) = (w(0), w(b.chapters()[1].0 as usize), w(b.chapters()[2].0 as usize));
+        assert!(ch > sec && sec > sub && sub > Pause::Paragraph.weight(&p), "{ch} {sec} {sub}");
     }
 
     #[test]

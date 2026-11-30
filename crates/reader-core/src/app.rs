@@ -2359,7 +2359,8 @@ impl App {
             PickKind::Speed => format!("{} wpm", SPEED_PRESETS[i]),
             PickKind::Words => CHUNK_NAMES[i].into(),
             PickKind::Skip => SKIP_NAMES[i].into(),
-            PickKind::Chapter => self.reader.book.chapters()[i].1.clone(),
+            // Sections indented under their chapter.
+            PickKind::Chapter => format!("{}{}", "    ".repeat(self.reader.book.chapter_level(i) as usize), self.reader.book.chapters()[i].1),
             PickKind::GoTo => format!("{}%", i * 10),
             PickKind::Size => SIZE_NAMES[i].into(),
             PickKind::Font => self.catalog.fonts[i].into(),
