@@ -1462,6 +1462,16 @@ impl App {
         self.toast.filter(|t| now < t.until).and_then(|t| f(t.feedback.msg)).unwrap_or(0)
     }
 
+    /// The phone page's address, without "http://": the home network's name
+    /// once joined (fastreader.local), else the reader's own Wi-Fi's.
+    pub fn web_address(&self) -> Option<&str> {
+        fn after(s: &str) -> Option<&str> {
+            s.split_once("http://").map(|(_, a)| a.split([' ', ',']).next().unwrap_or(a))
+        }
+        let a = after(&self.device.home).or_else(|| after(&self.device.web))?;
+        (!a.is_empty()).then_some(a)
+    }
+
     /// BOOT pressed twice: page view, or back to the mode it came from (word
     /// by word unless another was in use). Reading pauses, the place stays.
     pub fn toggle_page(&mut self, now: u64) -> Feedback {
@@ -2413,7 +2423,8 @@ impl App {
             MenuItem::Bookmarks => format!("{}", self.book_marks().len()),
             MenuItem::GoTo => format!("{}%", self.reader.permille() / 10),
             MenuItem::Rotate => (if self.settings.flipped { "180°" } else { "0°" }).into(),
-            MenuItem::Wifi => (if self.settings.wifi { "On" } else { "Off" }).into(),
+            // On: the address to type, so it can be copied from the screen.
+            MenuItem::Wifi => if self.settings.wifi { self.web_address().unwrap_or("On").into() } else { "Off".into() },
             MenuItem::Guides => (if self.settings.guides { "On" } else { "Off" }).into(),
             MenuItem::MenuColours => (if self.settings.menu_colours { "Colourful" } else { "Theme" }).into(),
             MenuItem::Tables => (if self.settings.pacing.table_flash { "Flash" } else { "Below" }).into(),
@@ -2932,6 +2943,18 @@ mod tests {
             a.screen = Screen::Pick { kind, sel: target, original };
         }
         a.handle(Select, 0);
+    }
+
+    #[test]
+    fn web_address_to_copy_from_the_screen() {
+        let mut a = app();
+        assert_eq!(a.web_address(), None);
+        a.device.web = "Wi-Fi FastReader, http://192.168.4.1".into();
+        assert_eq!(a.web_address(), Some("192.168.4.1"));
+        a.device.home = "http://fastreader.local (192.168.1.40)".into();
+        assert_eq!(a.web_address(), Some("fastreader.local"), "home network joined");
+        a.settings.wifi = true;
+        assert_eq!(a.menu_value(MenuItem::Wifi).unwrap(), "fastreader.local");
     }
 
     #[test]

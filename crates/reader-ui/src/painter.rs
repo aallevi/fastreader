@@ -2461,7 +2461,7 @@ pub fn toast_text(app: &App, fb: Feedback) -> String {
         Msg::NoChapters => "This book has no chapters".into(),
         Msg::Highlight(true) => "Highlight on".into(),
         Msg::Highlight(false) => "Highlight off".into(),
-        Msg::Wifi(true) => "Web view: Wi-Fi FastReader".into(),
+        Msg::Wifi(true) => app.web_address().map_or("Web view: Wi-Fi FastReader".into(), |a| alloc::format!("Web view: {a}")),
         Msg::Wifi(false) => "Web view off".into(),
         Msg::BookAdded => "Book added to the library".into(),
         Msg::BookRemoved => "Book deleted".into(),
