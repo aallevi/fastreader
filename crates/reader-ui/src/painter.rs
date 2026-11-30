@@ -1291,14 +1291,15 @@ fn draw_battery_warning(f: &mut Fonts, cv: &mut Canvas, c: &Ctx, why: Sleepy, n:
     let title = if why == Sleepy::Card { "SD card" } else { "Sleepy time" };
     f.draw_fit(cv, th.ui.1, l.px(12.0), &up(th, title), bar.x as f32 + l.px(6.0), bar.cy() + l.px(4.3), bar.w as f32 - l.px(12.0), title_ink);
     if why == Sleepy::Card {
-        // An SD card in pixel art, like an old relic: lit low and hard from
-        // the left, its gold contacts set in red gum (tools/make_sd.py).
+        // An SD card in pixel art: space-age light grey, lit hard from the
+        // left, gold contacts in a little red plastic, a bit worn (tools/make_sd.py).
         let (w, h) = (SD[5] as i32, SD[6] as i32);
         let k = (l.px(1.0).round() as i32).max(1);
         let x = body.x + (text_left - l.i(6.0) - body.x - w * k) / 2;
         let y = body.y + (body.h - h * k) / 2;
-        let colours = &SD[8..8 + 16 * 3];
-        for (n, &i) in SD[8 + 48..].iter().enumerate() {
+        let count = if SD[7] == 0 { 256 } else { SD[7] as usize };
+        let colours = &SD[8..8 + count * 3];
+        for (n, &i) in SD[8 + count * 3..].iter().enumerate() {
             if i == 0 {
                 continue;
             }
