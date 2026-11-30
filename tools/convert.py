@@ -80,6 +80,9 @@ class XhtmlText(HTMLParser):
     def flush(self):
         text = re.sub(r"\s+", " ", "".join(self.line)).strip()
         self.line = []
+        if getattr(self, "pending_alt", None) and not any(t == "figure" for t, _ in self.stack) and self.out and self.out[-1].startswith("{image:"):
+            self.out.append("{caption} " + self.pending_alt + " {/caption}")
+            self.pending_alt = None
         if self.verse is not None:
             if text:
                 self.verse.append(text)
@@ -110,6 +113,11 @@ class XhtmlText(HTMLParser):
             if mark:
                 self.flush()
                 self.out.append(mark)
+                # Its description: the alt text (written for readers who
+                # can't see it), unless a printed caption follows.
+                alt = re.sub(r"\s+", " ", (a.get("alt") or "")).strip()
+                if len(alt) > 3 and alt.lower() not in ("image", "illustration", "picture", "figure", "cover"):
+                    self.pending_alt = alt
             return
         if tag in self.SKIP:
             self.skip += tag not in ("br", "img")
@@ -151,10 +159,16 @@ class XhtmlText(HTMLParser):
             self.stack.append((tag, classes))
 
     def handle_endtag(self, tag):
+        if tag == "figure" and getattr(self, "pending_alt", None):
+            # A figure without a printed caption: its alt text describes it.
+            if self.out and self.out[-1].startswith("{image:"):
+                self.out.append("{caption} " + self.pending_alt + " {/caption}")
+            self.pending_alt = None
         if tag == "figcaption" and getattr(self, "caption", False):
             text = re.sub(r"\s+", " ", "".join(self.line)).strip()
             self.line = []
             self.caption = False
+            self.pending_alt = None  # the printed caption wins
             if text and self.out and self.out[-1].startswith("{image:"):
                 self.out.append("{caption} " + text + " {/caption}")
             elif text:

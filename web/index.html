@@ -481,7 +481,15 @@ function toMarkup(doc, docPath) {
     if (el.closest('figcaption')) continue;
     if (el.localName === 'img' || el.localName === 'image') {
       const src = el.getAttribute('src') || el.getAttribute('xlink:href') || el.getAttribute('href');
-      if (src) out.push('\u0000IMG:' + resolve(src) + '\u0000');
+      if (src) {
+        out.push('\u0000IMG:' + resolve(src) + '\u0000');
+        // Its description: the alt text (for readers who can't see it),
+        // unless its figure has a printed caption.
+        const alt = (el.getAttribute('alt') || '').replace(/\s+/g, ' ').trim();
+        const fig = el.closest('figure');
+        if (alt.length > 3 && !/^(image|illustration|picture|figure|cover)$/i.test(alt) && !(fig && fig.querySelector('figcaption')))
+          out.push('{caption} ' + alt + ' {/caption}');
+      }
       continue;
     }
     if (el.parentElement && el.parentElement.closest('blockquote') && isVerse(el.parentElement.closest('blockquote'))) continue;
