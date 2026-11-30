@@ -224,6 +224,9 @@ class Images:
         self.items = []
         self.used = 0
         self.budget = budget
+        # Sharper copies (twice the size, when the source has the pixels),
+        # for zooming in on the reader: only for the SD card (room enough).
+        self.sharp = [] if budget >= CARD_BUDGET else None
 
     def add_pixmap(self, pm):
         """Adds a pymupdf Pixmap; returns the {image:N} mark or ""."""
@@ -249,15 +252,20 @@ class Images:
         # Nearly all white: an empty stretch of page, not a picture.
         if (a.astype(np.uint16).sum(axis=2) < 600)[::4, ::4].mean() < 0.03:
             return ""
-        # Area-average downscale to the reader's size.
-        ys = (np.arange(h + 1) * pm.height // h)
-        xs = (np.arange(w + 1) * pm.width // w)
-        c = np.add.reduceat(np.add.reduceat(a.astype(np.uint32), ys[:-1], axis=0), xs[:-1], axis=1)
-        c = (c / ((ys[1:] - ys[:-1])[:, None, None] * (xs[1:] - xs[:-1])[None, :, None])).astype(np.uint16)
-        v = (c[:, :, 0] >> 3) << 11 | (c[:, :, 1] >> 2) << 5 | c[:, :, 2] >> 3
-        out = v.astype("<u2").tobytes()
-        self.items.append((w, h, out))
+        def shrink(w, h):
+            # Area-average downscale, in the reader's colours (RGB565).
+            ys = (np.arange(h + 1) * pm.height // h)
+            xs = (np.arange(w + 1) * pm.width // w)
+            c = np.add.reduceat(np.add.reduceat(a.astype(np.uint32), ys[:-1], axis=0), xs[:-1], axis=1)
+            c = (c / ((ys[1:] - ys[:-1])[:, None, None] * (xs[1:] - xs[:-1])[None, :, None])).astype(np.uint16)
+            v = (c[:, :, 0] >> 3) << 11 | (c[:, :, 1] >> 2) << 5 | c[:, :, 2] >> 3
+            return v.astype("<u2").tobytes()
+        self.items.append((w, h, shrink(w, h)))
         self.used += w * h * 2
+        if self.sharp is not None:
+            s2 = min(2 * IMG_W / pm.width, 2 * IMG_H / pm.height, 1.0)
+            w2, h2 = max(1, int(pm.width * s2)), max(1, int(pm.height * s2))
+            self.sharp.append((w2, h2, shrink(w2, h2)) if (w2, h2) != (w, h) else (w, h, self.items[-1][2]))
         return f"{{image:{len(self.items) - 1}}}"
 
     def add_bytes(self, data: bytes):
@@ -267,16 +275,21 @@ class Images:
         except Exception:
             return ""
 
+    def header(self) -> str:
+        """The line saying where the sharper copies start, if there are any."""
+        return f"<!-- sharp: {len(self.items)} -->\n" if self.sharp else ""
+
     def section(self) -> bytes:
         if not self.items:
             return b""
-        n = len(self.items)
+        every = self.items + (self.sharp or [])
+        n = len(every)
         out = bytearray(IMAGES_MAGIC2) + struct.pack("<HH", n, 0)
         off = 4 + 8 * n
-        for w, h, px in self.items:
+        for w, h, px in every:
             out += struct.pack("<HHI", w, h, off)
             off += len(px)
-        for _, _, px in self.items:
+        for _, _, px in every:
             out += px
         return bytes(out)
 
@@ -600,7 +613,7 @@ def main():
         else:
             dest = a.out / f"{slug(title)}.md"
         author = getattr(images, "author", "")
-        head = f"<!-- title: {title} -->\n" + (f"<!-- author: {author} -->\n" if author else "")
+        head = f"<!-- title: {title} -->\n" + (f"<!-- author: {author} -->\n" if author else "") + images.header()
         dest.write_bytes(f"{head}{text}".encode() + images.section())
         words = len(text.split())
         heads = text.count("\n# ") + text.startswith("# ")

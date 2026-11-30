@@ -259,6 +259,9 @@ pub struct Book {
     pub tables: Vec<Table>,
     /// Pictures referenced by `{image:N}` marks in the text.
     pub images: Pictures,
+    /// Where the pictures' sharper copies start (`<!-- sharp: N -->`): picture
+    /// k's is N + k, for zooming in while paused.
+    pub sharp_from: Option<usize>,
     /// Descriptions of pictures, by the picture's word index, in order.
     captions: Vec<(u32, String)>,
     /// All words, cleaned of markup, in 64 KB blocks.
@@ -298,7 +301,7 @@ impl Book {
             }
         }
         mark_asides(&text, &mut words);
-        let mut b = Book { title: title.into(), author: String::new(), stand_in: false, lists, tables, figure_refs: Vec::new(), images: Pictures::Memory(Vec::new()), captions, text, words, cum: Vec::new(), chapters, pacing: Pacing::default() };
+        let mut b = Book { title: title.into(), author: String::new(), stand_in: false, sharp_from: None, lists, tables, figure_refs: Vec::new(), images: Pictures::Memory(Vec::new()), captions, text, words, cum: Vec::new(), chapters, pacing: Pacing::default() };
         b.figure_refs = b.find_figure_refs();
         b.set_pacing(&Pacing::default());
         b
@@ -419,6 +422,11 @@ impl Book {
         self.text_of(w).strip_prefix(IMAGE_MARK)?.parse().ok()
     }
 
+    /// The sharper copy of a picture word's picture, if the book has them.
+    pub fn sharp_of(&self, w: Word) -> Option<alloc::borrow::Cow<'_, Image>> {
+        self.images.get(self.sharp_from? + self.picture_index(w)?)
+    }
+
     /// The picture a word stands for, if it is an image word (loaded from
     /// storage if the book keeps its pictures there).
     pub fn image_of(&self, w: Word) -> Option<alloc::borrow::Cow<'_, Image>> {
@@ -437,7 +445,7 @@ impl Book {
 
     /// Builds a book from converter output: an optional first line
     /// `<!-- title: ... -->` names it, otherwise `fallback` does; an
-    /// `<!-- author: ... -->` line may follow.
+    /// `<!-- author: ... -->` line may follow, then `<!-- sharp: N -->`.
     pub fn parse(source: &str, fallback: &str) -> Self {
         let (title, body) = match source.strip_prefix("<!-- title:").and_then(|r| r.split_once("-->")) {
             Some((t, rest)) => (t.trim(), rest),
@@ -447,8 +455,14 @@ impl Book {
             Some((a, rest)) => (a.trim(), rest),
             None => ("", body),
         };
+        // `<!-- sharp: N -->`: the pictures from N on are sharper copies.
+        let (sharp, body) = match body.trim_start_matches(['\n', '\r']).strip_prefix("<!-- sharp:").and_then(|r| r.split_once("-->")) {
+            Some((n, rest)) => (n.trim().parse().ok(), rest),
+            None => (None, body),
+        };
         let mut b = Book::new(title, body);
         b.author = author.into();
+        b.sharp_from = sharp;
         b
     }
 

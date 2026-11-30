@@ -297,6 +297,27 @@ impl Canvas {
         dst
     }
 
+    /// Part of a picture (`part`: x, y, width, height in its pixels) fitted
+    /// into `r`, enlarged as much as it takes (a zoomed-in picture).
+    pub fn image_part(&mut self, r: Rect, w: u16, h: u16, px: &[u16], part: (u32, u32, u32, u32)) -> Rect {
+        let (x0, y0, pw, ph) = part;
+        if w == 0 || h == 0 || pw == 0 || ph == 0 || px.len() < w as usize * h as usize || r.is_empty() {
+            return Rect::default();
+        }
+        let scale = (r.w as f32 / pw as f32).min(r.h as f32 / ph as f32);
+        let (dw, dh) = ((pw as f32 * scale) as i32, (ph as f32 * scale) as i32);
+        let dst = r.centered(dw.max(1), dh.max(1));
+        for y in dst.y.max(self.clip.y)..dst.bottom().min(self.clip.bottom()) {
+            let sy = ((y0 as f32 + (y - dst.y) as f32 / scale) as usize).min(h as usize - 1);
+            for x in dst.x.max(self.clip.x)..dst.right().min(self.clip.right()) {
+                let sx = ((x0 as f32 + (x - dst.x) as f32 / scale) as usize).min(w as usize - 1);
+                self.px[(y * self.w + x) as usize] = crate::color::from565(px[sy * w as usize + sx]);
+            }
+        }
+        self.writes += (dw * dh).max(0) as u64;
+        dst
+    }
+
     /// Pixels of `r` in RGB565 (big-endian order is up to the display),
     /// with 4×4 ordered dithering to hide gradient banding.
     pub fn rgb565(&self, r: Rect) -> impl Iterator<Item = u16> + '_ {

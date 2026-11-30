@@ -596,6 +596,11 @@ pub enum Hit {
     Continue,
     /// A picture tapped while reading: pause on it and show its description.
     Picture,
+    /// + / − beside a paused picture: zoom in or out.
+    Zoom { closer: bool },
+    /// The little cross over a zoomed picture: 0 up, 1 down, 2 left, 3
+    /// right; 4 is a touch elsewhere on it (shows the cross again).
+    Pan(u8),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -889,6 +894,13 @@ pub struct App {
     /// A book being opened (big ones take a moment, the reader can't
     /// answer meanwhile): a small box in the middle says so.
     pub opening: Option<u8>,
+    /// Zoom on the paused picture: 1 (whole) to 4, centred at `pan`
+    /// (thousandths of its width and height); the word it applies to.
+    pub zoom: u8,
+    pub pan: (u16, u16),
+    zoom_at: usize,
+    /// The panning cross shows until then (it still works when hidden).
+    pub dpad_until: u64,
     /// Where the break reminder will stop reading: after this word (a
     /// chapter's, paragraph's or sentence's end near the chosen time).
     break_stop: Option<usize>,
@@ -967,6 +979,10 @@ impl App {
             card_warning: false,
             warning_demo: false,
             opening: None,
+            zoom: 1,
+            pan: (500, 500),
+            zoom_at: 0,
+            dpad_until: 0,
             break_stop: None,
             last_input: 0,
             last_activity: 0,
@@ -1375,6 +1391,30 @@ impl App {
                 };
                 self.feedback(fb, now)
             }
+            (Hit::Zoom { closer }, Screen::Reading) => {
+                self.zoom = if closer { (self.zoom + 1).min(4) } else { self.zoom.saturating_sub(1).max(1) };
+                self.zoom_at = self.reader.pos();
+                if self.zoom == 1 {
+                    self.pan = (500, 500);
+                }
+                self.dpad_until = now + 1_000;
+                Feedback::ok(Msg::Shown)
+            }
+            (Hit::Pan(dir), Screen::Reading) => {
+                // A quarter of what shows per step, kept inside the picture.
+                let half = 500 / self.zoom as u16;
+                let step = 250 / self.zoom as u16;
+                let (x, y) = self.pan;
+                self.pan = match dir {
+                    0 => (x, y.saturating_sub(step).max(half)),
+                    1 => (x, (y + step).min(1000 - half)),
+                    2 => (x.saturating_sub(step).max(half), y),
+                    3 => ((x + step).min(1000 - half), y),
+                    _ => (x, y),
+                };
+                self.dpad_until = now + 1_000;
+                Feedback::ok(Msg::Shown)
+            }
             (Hit::Picture, Screen::Reading) => {
                 self.reader.pause();
                 self.settings.captions = true;
@@ -1484,6 +1524,12 @@ impl App {
         // Battery nearly empty: the sleepy battery for a minute, then pause,
         // warn once, and sleep a little later with the place saved.
         // Charging (or the level coming back) cancels it.
+        // Zoom belongs to the paused picture it was set on.
+        if self.zoom > 1 && (self.reader.pos() != self.zoom_at || self.reader.is_playing()) {
+            self.zoom = 1;
+            self.pan = (500, 500);
+            changed = true;
+        }
         let mut battery_paused = false;
         if self.warning_demo {
             // A demo: it goes away when closed or when its countdown ends.
@@ -1604,7 +1650,7 @@ impl App {
         // Something moving between words would ask for ~30 frames a second.
         let frame = (self.animating()).then_some(self.last_tick + 33);
         let grid = (self.grid_until != 0).then_some(self.grid_until);
-        [self.reader.next_due(), self.toast.map(|t| t.until), self.flash.map(|f| f.1), frame, self.welcome_due(), grid, self.sleep_due(), self.battery_due(), self.blink_due().filter(|&at| at > self.last_tick)].into_iter().flatten().min()
+        [self.reader.next_due(), self.toast.map(|t| t.until), self.flash.map(|f| f.1), frame, self.welcome_due(), grid, self.sleep_due(), self.battery_due(), self.blink_due().filter(|&at| at > self.last_tick), (self.dpad_until > self.last_tick).then_some(self.dpad_until)].into_iter().flatten().min()
     }
 
     /// Nearly empty: the z's float out of the battery (a step every 0.6 s),

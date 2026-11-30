@@ -65,6 +65,8 @@ struct View {
     notice: bool,
     /// "Opening <title>…" in the middle (while a book loads).
     opening: Option<u8>,
+    /// The paused picture's zoom, where, and whether the cross shows.
+    zoom: (u8, (u16, u16), bool),
     /// "Sleepy time" on screen: which (battery or break), the number in its
     /// text (seconds left, or minutes read), and its hat's frame.
     warning: Option<(Sleepy, u64, usize)>,
@@ -122,6 +124,24 @@ impl Ui {
         // later, while paused).
         if app.screen == Screen::Reading && app.reader.is_playing() && app.reader.on_picture() && app.reader.book.caption(app.reader.pos()).is_some() && self.layout.stage.contains(x, y) {
             return Some(Hit::Picture);
+        }
+        // A paused picture: + / −, and the (maybe hidden) cross when zoomed.
+        if app.screen == Screen::Reading && !app.reader.is_playing() && app.reader.on_picture() {
+            let ([plus, minus], pad) = zoom_controls(&self.layout, self.layout.stage);
+            if plus.inset(-4, -4).contains(x, y) {
+                return Some(Hit::Zoom { closer: true });
+            }
+            if minus.inset(-4, -4).contains(x, y) {
+                return Some(Hit::Zoom { closer: false });
+            }
+            if app.zoom > 1 {
+                if let Some(k) = pad.iter().position(|r| r.inset(-3, -3).contains(x, y)) {
+                    return Some(Hit::Pan(k as u8));
+                }
+                if self.layout.stage.contains(x, y) && self.caption_button.is_none_or(|b| !b.inset(-6, -6).contains(x, y)) {
+                    return Some(Hit::Pan(4)); // shows the cross again
+                }
+            }
         }
         if let (Some(b), Screen::Reading, false) = (self.caption_button, app.screen, app.reader.is_playing()) {
             if b.inset(-6, -6).contains(x, y) {
@@ -198,6 +218,7 @@ impl Ui {
             welcome: app.welcome.map(|w| w.away(now).map(|ms| ms / 60_000)),
             notice: app.notice.is_some(),
             opening: app.opening,
+            zoom: (app.zoom, app.pan, app.zoom > 1 && now < app.dpad_until),
             warning: battery_warning(app, now),
             list: {
                 let b = &app.reader.book;
@@ -208,7 +229,7 @@ impl Ui {
         };
         let old = self.last.take();
         // A bookmark appearing or going is rare: repaint all, simply.
-        let full = old.as_ref().is_none_or(|o| o.look != view.look || o.frame != view.frame || o.corner != view.corner || o.welcome != view.welcome || o.notice != view.notice || o.opening != view.opening || o.warning.is_some() != view.warning.is_some() || o.list != view.list || o.table != view.table);
+        let full = old.as_ref().is_none_or(|o| o.look != view.look || o.frame != view.frame || o.corner != view.corner || o.welcome != view.welcome || o.notice != view.notice || o.opening != view.opening || o.zoom != view.zoom || o.warning.is_some() != view.warning.is_some() || o.list != view.list || o.table != view.table);
         let f = &mut self.fonts;
         let word_box = &mut self.word_box;
         let mut damage = Vec::new();
@@ -1135,6 +1156,60 @@ fn draw_opening(f: &mut Fonts, cv: &mut Canvas, c: &Ctx, i: u8) -> Rect {
     r
 }
 
+/// + and − beside a paused picture (right side, one above the other), and
+/// when zoomed in, a small cross at the bottom left to move around it: it
+/// shows for a second after a touch, and works while hidden too.
+pub fn zoom_controls(l: &Layout, area: Rect) -> ([Rect; 2], [Rect; 4]) {
+    let s = l.i(26.0);
+    let x = area.right() - s - l.i(4.0);
+    let plus = Rect::new(x, area.cy() as i32 - s - l.i(3.0), s, s);
+    let minus = Rect::new(x, area.cy() as i32 + l.i(3.0), s, s);
+    let c = l.i(20.0);
+    let (cx, cy) = (area.x + l.i(8.0) + c, area.bottom() - l.i(6.0) - c * 2);
+    let up = Rect::new(cx, cy - c, c, c);
+    let down = Rect::new(cx, cy + c, c, c);
+    let left = Rect::new(cx - c, cy, c, c);
+    let right = Rect::new(cx + c, cy, c, c);
+    ([plus, minus], [up, down, left, right])
+}
+
+fn draw_zoom_controls(cv: &mut Canvas, c: &Ctx, area: Rect) {
+    let (th, l, app) = (c.th, c.l, c.app);
+    let ([plus, minus], pad) = zoom_controls(l, area);
+    let win98 = th.chrome == Chrome::Win98;
+    let button = |cv: &mut Canvas, r: Rect| {
+        if win98 {
+            cv.fill(r, 0xC0C0C0);
+            bevel(cv, r, false);
+        } else {
+            cv.rrect(r, th.radius.min(l.px(6.0)), Paint::Solid(mix(th.page, BLACK, 20)));
+        }
+    };
+    let ink = if win98 { BLACK } else { th.text };
+    let bar = l.i(10.0).max(3);
+    let t = l.i(2.0).max(1);
+    for (r, vertical) in [(plus, true), (minus, false)] {
+        button(cv, r);
+        cv.fill(Rect::new(r.cx() as i32 - bar / 2, r.cy() as i32 - t / 2, bar, t), ink);
+        if vertical {
+            cv.fill(Rect::new(r.cx() as i32 - t / 2, r.cy() as i32 - bar / 2, t, bar), ink);
+        }
+    }
+    if app.zoom > 1 && c.now < app.dpad_until {
+        for (k, r) in pad.into_iter().enumerate() {
+            button(cv, r);
+            let (cx, cy, a) = (r.cx(), r.cy(), l.px(4.0));
+            let tri = match k {
+                0 => [(cx, cy - a), (cx + a, cy + a * 0.6), (cx - a, cy + a * 0.6)],
+                1 => [(cx, cy + a), (cx - a, cy - a * 0.6), (cx + a, cy - a * 0.6)],
+                2 => [(cx - a, cy), (cx + a * 0.6, cy + a), (cx + a * 0.6, cy - a)],
+                _ => [(cx + a, cy), (cx - a * 0.6, cy - a), (cx - a * 0.6, cy + a)],
+            };
+            cv.shape(&tri, ink);
+        }
+    }
+}
+
 /// How much of the warning to draw again.
 #[derive(Clone, Copy, PartialEq)]
 enum Redraw {
@@ -1499,9 +1574,25 @@ fn draw_word(f: &mut Fonts, cv: &mut Canvas, c: &Ctx) -> Rect {
         if let Some((list, item)) = in_list {
             draw_list_column(f, cv, c, list, item);
         }
-        match book.image_of(book.word(shown.start).unwrap()) {
+        let w = book.word(shown.start).unwrap();
+        match book.image_of(w) {
+            Some(img) if app.zoom > 1 && !app.reader.is_playing() => {
+                // Zoomed in: the part around `pan` of the sharper copy (or of
+                // the picture itself when the book has none).
+                let sharp = book.sharp_of(w);
+                let src = sharp.as_deref().unwrap_or(&img);
+                let (sw, sh) = (src.w as u32, src.h as u32);
+                let (vw, vh) = ((sw / app.zoom as u32).max(1), (sh / app.zoom as u32).max(1));
+                let cx = (app.pan.0 as u32 * sw / 1000).clamp(vw / 2, sw - vw / 2);
+                let cy = (app.pan.1 as u32 * sh / 1000).clamp(vh / 2, sh - vh / 2);
+                cv.image_part(area.inset(l.i(10.0), l.i(4.0)), src.w, src.h, &src.px, (cx - vw / 2, cy - vh / 2, vw, vh));
+                draw_zoom_controls(cv, c, area);
+            }
             Some(img) => {
                 cv.image(area.inset(l.i(10.0), l.i(4.0)), img.w, img.h, &img.px);
+                if !app.reader.is_playing() {
+                    draw_zoom_controls(cv, c, area);
+                }
                 if !app.reader.is_playing() {
                     if let Some(text) = book.caption(shown.start) {
                         draw_caption(f, cv, c, area, text);
