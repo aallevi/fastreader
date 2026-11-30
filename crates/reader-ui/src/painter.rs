@@ -1210,53 +1210,9 @@ fn draw_zoom_controls(cv: &mut Canvas, c: &Ctx, area: Rect) {
     }
 }
 
-/// The SD card, pixel art (see draw_battery_warning for the colours).
-const SD_SPRITE: [&str; 44] = [
-    "........ooooooooooooooooooooooooooo.",
-    ".......oWWDDDDDDDDDDDDDDDDDDDDDDKKKo",
-    "......oWWMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    ".....oWWMMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    "....oWWPRRRRRRRRRRRRRRRRRRRRRRqqKKKo",
-    "...oWWMPRRRRRRRRRRRRRRRRRRRRRRqqKKKo",
-    "..oWWMMPRYGGgqYGGgqYGGgqYGGgqRqqKKKo",
-    ".oWWMMMPRYGGgqYGGgqYGggqYGGgqRqqKKKo",
-    "oWWMMMMPRYGggqYGGgqYGGgqYGGgqRqqKKKo",
-    "oWLMMMMPRYGGgqYGGgqYGGgqYGGgqRqqKKKo",
-    "oWLMMMMPRYGGgqYGggqYGGgqYGGgqRqqKKKo",
-    "oWLMMMMPRYGGgqYGGgqYGGgqYGggqRqqKKKo",
-    "oWLMMMMPRYgggqYgggqYgggqYgggqRqqKKKo",
-    "oWLMMMMPRRRRRRRRRRRRRRRRRRRRRRqqKKKo",
-    "oWLMMMMPRRRRRRRRRRRRRRRRRRRRRRqqKKKo",
-    "oWLMMMMPqqqqqqqqqqqqqqqqqqqqqqqqKKKo",
-    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMKKKLMMMKKLMMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMKLMMMMMKLKLMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMKKKLMMMKLKLMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMMMKLMMMKLKLMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMKKKLMMMKKLMMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMMMMMMMMMMMMuMMMMMMMDDKKKo",
-    "oWLMMMKMMMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    "oWLMMMMKMMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    "oWLMMMMMKMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMMMMMMMMMMMMMMMLKMMMDDKKKo",
-    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMMMuMMMMMMMMMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    ".oWLMMMMMMMMMMMMMMMMMMMMMMMMMMDDKKKo",
-    "..oWLKKKKKKKKKKKKKKKKKKKKKKKKKDDKKKo",
-    "...oooooooooooooooooooooooooooooooo.",
-];
+/// The SD card picture (tools/make_sd.py): "FRSD1", width, height, colour
+/// count, the colours, then one colour index per pixel (0: see-through).
+static SD: &[u8] = include_bytes!("../../../assets/sprites/sd.bin");
 
 /// How much of the warning to draw again.
 #[derive(Clone, Copy, PartialEq)]
@@ -1336,33 +1292,19 @@ fn draw_battery_warning(f: &mut Fonts, cv: &mut Canvas, c: &Ctx, why: Sleepy, n:
     f.draw_fit(cv, th.ui.1, l.px(12.0), &up(th, title), bar.x as f32 + l.px(6.0), bar.cy() + l.px(4.3), bar.w as f32 - l.px(12.0), title_ink);
     if why == Sleepy::Card {
         // An SD card in pixel art, like an old relic: lit low and hard from
-        // the left, its gold contacts set in red gum.
+        // the left, its gold contacts set in red gum (tools/make_sd.py).
+        let (w, h) = (SD[5] as i32, SD[6] as i32);
         let k = (l.px(1.0).round() as i32).max(1);
-        let (w, h) = (SD_SPRITE[0].len() as i32 * k, SD_SPRITE.len() as i32 * k);
-        let x = body.x + (text_left - l.i(6.0) - body.x - w) / 2;
-        let y = body.y + (body.h - h) / 2;
-        for (j, row) in SD_SPRITE.iter().enumerate() {
-            for (i, ch) in row.bytes().enumerate() {
-                // An old relic in low light from the left: dark iron, tarnished
-                // gold set in red gum, a little rust.
-                let colour = match ch {
-                    b'o' => 0x0A0A0C,
-                    b'W' => 0xB2B0A8,
-                    b'L' => 0x767470,
-                    b'M' => 0x464648,
-                    b'D' => 0x303032,
-                    b'K' => 0x18181A,
-                    b'Y' => 0xE2BE68,
-                    b'G' => 0xA07A28,
-                    b'g' => 0x543C12,
-                    b'P' => 0xAA2E26,
-                    b'R' => 0x701414,
-                    b'q' => 0x340808,
-                    b'u' => 0x623A1E,
-                    _ => continue,
-                };
-                cv.fill(Rect::new(x + i as i32 * k, y + j as i32 * k, k, k), colour);
+        let x = body.x + (text_left - l.i(6.0) - body.x - w * k) / 2;
+        let y = body.y + (body.h - h * k) / 2;
+        let colours = &SD[8..8 + 16 * 3];
+        for (n, &i) in SD[8 + 48..].iter().enumerate() {
+            if i == 0 {
+                continue;
             }
+            let c = &colours[i as usize * 3..i as usize * 3 + 3];
+            let colour = (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32;
+            cv.fill(Rect::new(x + (n as i32 % w) * k, y + (n as i32 / w) * k, k, k), colour);
         }
     } else if let Some((sky, black_to, fade)) = night {
         draw_space(cv, sky, k, black_to, fade, panel);
