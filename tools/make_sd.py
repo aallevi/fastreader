@@ -2,7 +2,7 @@
 hard light from the side, gold-plated contacts in a little red plastic,
 slightly worn (scuffs, a chipped corner, paint worn through; no rust).
 
-The master is a 192x256 pixel grid; the reader gets it scaled to 72x96
+The master is a 192x256 pixel grid; the reader gets it scaled to 52x71
 with at most 256 colours, in assets/sprites/sd.bin: b"FRSD1", width,
 height (u8 each), colour count n (u8; 0 means 256), n colours (RGB), then
 one colour index per pixel (0 = see-through).
@@ -15,7 +15,7 @@ from PIL import Image
 
 # A microSD's proportions: 11 x 15 mm.
 MW, MH = 188, 256  # the master grid
-OW, OH = 70, 96    # what the reader shows
+OW, OH = 52, 71    # what the reader shows (in proportion with the window)
 CUT = 0            # (microSD: no cut corner)
 EDGE = 10          # the bevel's width
 LIGHT_FROM_LEFT = True
