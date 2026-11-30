@@ -1211,29 +1211,51 @@ fn draw_zoom_controls(cv: &mut Canvas, c: &Ctx, area: Rect) {
 }
 
 /// The SD card, pixel art (see draw_battery_warning for the colours).
-const SD_SPRITE: [&str; 22] = [
-    "....oooooooooooo..",
-    "...oLLLLLLLLLLLMo.",
-    "..oLYGoYGoYGoYGgo.",
-    "..oLYGoYGoYGoYGgo.",
-    ".oLMYGoYGoYGoYGgo.",
-    ".oLMggoggoggoggDo.",
-    ".oLRRRRRRRRRRRrDo.",
-    ".oLrrrrrrrrrrrrDo.",
-    ".oLMMMMMMMMMMMMDo.",
-    ".oLMMMMMMMMMMMMDo.",
-    ".oLMMMLLLLLLMMMDo.",
-    ".oLMMMLMMMMDMMMDo.",
-    ".oLMMMLMMMMDMMMDo.",
-    ".oLMMMLDDDDDMMMDo.",
-    ".oLMMMMMMMMMMMMDo.",
-    ".oLMMMMMMMMMMMMDo.",
-    ".oLMMMMMMMMMMMMDo.",
-    ".oLMMMMMMMMMMMMDo.",
-    ".oLMMMMMMMMMMMMDo.",
-    ".oLDDDDDDDDDDDDDo.",
-    ".oDDDDDDDDDDDDDDo.",
-    "..oooooooooooooo..",
+const SD_SPRITE: [&str; 44] = [
+    ".......ooooooooooooooooooooooooooooo",
+    "......ooWWWWWWWWWWWWWWWWWWWWWWWWWWWo",
+    ".....ooWWLLLLLLLLLLLLLLLLLLLLLLLLLLo",
+    "....ooWWLLMMMMMMMMMMMMMMMMMMMMMMMDKo",
+    "...ooWWLLYYYYYYYYYYYYYYYYYYYYYYYMDKo",
+    "..ooWWLLMYGGGGgYGGGGgYGGGGgYGGGgMDKo",
+    ".ooWWLLMMYGGGGgYGGGGgYGGGGgYGGGgMDKo",
+    "ooWWLLMMMYGGGGgYGGGGgYGGGGgYGGGgMDKo",
+    "oWWLLMMMMYGGGGgYGGGGgYGGGGgYGGGgMDKo",
+    "oWLLMMMMMYGGGGgYGGGGgYGGGGgYGGGgMDKo",
+    "oWLMMMMMMYGGGGgYGGGGgYGGGGgYGGGgMDKo",
+    "oWLMMMMMMYGGGGgYGGGGgYGGGGgYGGGgMDKo",
+    "oWLMMMMMMYGGGGgYGGGGgYGGGGgYGGGgMDKo",
+    "oWLMMMMMMYgggggYgggggYgggggYggggMDKo",
+    "oWLMMMMMMKKKKKKKKKKKKKKKKKKKKKKKMDKo",
+    "oWLMPPPPPPPPPPPPPPPPPPPPPPPPPPPPMDKo",
+    "oWLMRRRRRRRRRRRRRRRRRRRRRRRRRRRRMDKo",
+    "oWLMrrrrrrrrrrrrrrrrrrrrrrrrrrrrMDKo",
+    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMDKo",
+    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMDKo",
+    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMDKo",
+    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMDKo",
+    "oWLMMMMMKKKKKKKKKKKKKKKKKKKKMMMMMDKo",
+    "oWLMMMMMKSSSSSSSSSSSSSSSSSSWMMMMMDKo",
+    "oWLMMMMMKSSSSSSSSSSSSSSSSSSWMMMMMDKo",
+    "oWLMMMMMKSSSSKKKSSKKSSSSSSSWMMMMMDKo",
+    "oWLMMMMMKSSSSKSSSSKSKSSSSSSWMMMMMDKo",
+    "oWLMMMMMKSSSSKKKSSKSKSSSSSSWMMMMMDKo",
+    "oWLMMMMMKSSSSSSKSSKSKSSSSSSWMMMMMDKo",
+    "oWLMMMMMKSSSSKKKSSKKSSSSSSSWMMMMMDKo",
+    "oWLMMMMMKSSSSSSSSSSSSSSSSSSWMMMMMDKo",
+    "oWLMMMMMKSSSSSSSSSSSSSSSSSSWMMMMMDKo",
+    "oWLMMMMMKSSSSSSSSSSSSSSSSSSWMMMMMDKo",
+    "oWLMMMMMKWWWWWWWWWWWWWWWWWWWMMMMMDKo",
+    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMDKo",
+    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMDKo",
+    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMDKo",
+    "oWLMMMMMMMKLKLKLKLKLKLKLKLMMMMMMMDKo",
+    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMMMDDKo",
+    "oWLMMMMMMMKLKLKLKLKLKLKLKLMMMMMDMDKo",
+    "oWLMMMMMMMMMMMMMMMMMMMMMMMMMMMDMDDKo",
+    "oWLDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDKo",
+    "oWLKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKo",
+    "oooooooooooooooooooooooooooooooooooo",
 ];
 
 /// How much of the warning to draw again.
@@ -1315,22 +1337,26 @@ fn draw_battery_warning(f: &mut Fonts, cv: &mut Canvas, c: &Ctx, why: Sleepy, n:
     if why == Sleepy::Card {
         // An SD card in pixel art, lit hard from the top left: a grey body,
         // gold contacts, red plastic between them and the body.
-        let k = (l.px(2.0).round() as i32).max(1);
+        let k = (l.px(1.0).round() as i32).max(1);
         let (w, h) = (SD_SPRITE[0].len() as i32 * k, SD_SPRITE.len() as i32 * k);
         let x = body.x + (text_left - l.i(6.0) - body.x - w) / 2;
         let y = body.y + (body.h - h) / 2;
         for (j, row) in SD_SPRITE.iter().enumerate() {
             for (i, ch) in row.bytes().enumerate() {
                 let colour = match ch {
-                    b'o' => 0x181818,
-                    b'L' => 0xC8C8C8,
-                    b'M' => 0x8C8C8C,
-                    b'D' => 0x505050,
-                    b'Y' => 0xFFE26E,
-                    b'G' => 0xD4A017,
-                    b'g' => 0x825F0F,
-                    b'R' => 0xBE1E1E,
-                    b'r' => 0x6E0F0F,
+                    b'o' => 0x141416,
+                    b'W' => 0xE8E8E8,
+                    b'L' => 0xBEBEC0,
+                    b'M' => 0x949496,
+                    b'D' => 0x6E6E70,
+                    b'K' => 0x3C3C40,
+                    b'S' => 0xACACAE,
+                    b'Y' => 0xFFE878,
+                    b'G' => 0xD8A41C,
+                    b'g' => 0x886210,
+                    b'P' => 0xE85040,
+                    b'R' => 0xBA1E1E,
+                    b'r' => 0x680E0E,
                     _ => continue,
                 };
                 cv.fill(Rect::new(x + i as i32 * k, y + j as i32 * k, k, k), colour);
