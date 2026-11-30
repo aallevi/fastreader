@@ -47,11 +47,13 @@ pub struct Reader {
     pacing: Pacing,
     /// The wpm number is the real average pace, pauses included.
     true_pace: bool,
+    /// Film time: a subtitle book's words keep the film's times.
+    film: bool,
 }
 
 impl Reader {
     pub fn new(book: Book, wpm: u16) -> Self {
-        Reader { book, pos: 0, wpm: wpm.clamp(MIN_WPM, MAX_WPM), playing: false, next_due: 0, ramp: 0, chunk: 1, phrase: 0, finished: false, split: false, second: false, picture_pending: false, last_back: None, pacing: Pacing::default(), true_pace: false }
+        Reader { book, pos: 0, wpm: wpm.clamp(MIN_WPM, MAX_WPM), playing: false, next_due: 0, ramp: 0, chunk: 1, phrase: 0, finished: false, split: false, second: false, picture_pending: false, last_back: None, pacing: Pacing::default(), true_pace: false, film: false }
     }
 
     pub fn pos(&self) -> usize {
@@ -158,6 +160,13 @@ impl Reader {
             // "until I press play" the press itself moves on (delay 0).
             return crate::settings::PICTURE_MS[(self.pacing.picture as usize).min(crate::settings::PICTURE_MS.len() - 1)];
         }
+        if self.film_time() {
+            // From this flash's first word to the next flash's, in film time.
+            let s = self.shown();
+            let (a, b) = (self.book.film_ms(s.start).unwrap_or(0), self.book.film_ms(s.end).unwrap_or(0));
+            let d = b.saturating_sub(a) as u64;
+            return if self.split_part().is_some() { d / 2 } else { d };
+        }
         let base = self.ms_for(self.book.weight_of(self.shown()) as u64);
         // Each half of a split word gets half its time.
         let base = if self.split_part().is_some() { base / 2 } else { base };
@@ -175,11 +184,27 @@ impl Reader {
     /// Reading time from the current word to word `i` (ahead of it), at
     /// the current speed and pace.
     pub fn ms_until(&self, i: usize) -> u64 {
+        if self.film_time() {
+            return self.book.film_ms(i).unwrap_or(0).saturating_sub(self.book.film_ms(self.pos).unwrap_or(0)) as u64;
+        }
         self.ms_for(self.book.weight_from(self.pos).saturating_sub(self.book.weight_from(i)) as u64)
     }
 
     pub fn ms_left(&self) -> u64 {
+        if self.film_time() {
+            return self.ms_until(self.book.len());
+        }
         self.ms_for(self.book.weight_from(self.pos) as u64)
+    }
+
+    /// Film time: a book with subtitle times shows each word when the film
+    /// would (the speed doesn't apply); other books read as usual.
+    pub fn set_film_time(&mut self, on: bool) {
+        self.film = on;
+    }
+
+    pub fn film_time(&self) -> bool {
+        self.film && self.book.has_film_time()
     }
 
     /// Make the wpm number mean the real average pace (pauses included)
@@ -470,6 +495,31 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn film_time_follows_the_subtitles() {
+        let src = "# 0:00\n\n{t:1000-3000} Where were you?\n\n{t:9000-10000} [door slams]\n\n# 0:10\n\n{t:602000-604000} Later.";
+        let book = Book::new("film", src);
+        let at_in = |b: &Book, w: &str| (0..b.len()).find(|&i| b.text_of(b.word(i).unwrap()) == w).unwrap();
+        let at = |w: &str| at_in(&book, w);
+        assert!(book.has_film_time());
+        assert_eq!(book.film_ms(at("Where")), Some(1000));
+        assert_eq!(book.film_ms(at("you?")), Some(2333), "a subtitle's words share its time");
+        assert_eq!(book.film_ms(at("[door")), Some(9000));
+        assert_eq!(book.film_ms(at("0:10")), Some(602000), "a heading takes no time");
+        assert_eq!(book.film_ms(book.len()), Some(604000));
+        let (you, where_) = (at("you?"), at("Where"));
+        let mut r = Reader::new(book, 475);
+        let at = |w: &str| if w == "you?" { you } else { where_ };
+        r.set_film_time(true);
+        r.seek(at("you?"), 0);
+        assert_eq!(r.current_delay(), 9000 - 2333, "the last word stays until the next subtitle");
+        r.seek(at("Where"), 0);
+        assert_eq!(r.ms_left(), 604000 - 1000, "time left is the film's");
+        r.set_film_time(false);
+        assert!(r.current_delay() < 1000, "off: the speed again");
+        assert!(!Book::new("t", "Plain text.").has_film_time());
+    }
     use alloc::string::String;
     use core::fmt::Write;
 

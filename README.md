@@ -7,7 +7,7 @@ Fast Reader keeps pictures, figures, lists and tables in the reading, each
 shown the way it works best one word at a time, like no other fast reader.
 
 **198** tests · **13.7 ms** per word frame on the device · **4** themes ·
-EPUB, PDF, Markdown, text · [Mac app](https://github.com/aallevi/fastreader/releases/latest)
+EPUB, PDF, Markdown, text, subtitles · [Mac app](https://github.com/aallevi/fastreader/releases/latest)
 
 ![Every feature in one short book](docs/everything.gif)
 
@@ -33,7 +33,9 @@ EPUB, PDF, Markdown, text · [Mac app](https://github.com/aallevi/fastreader/rel
 ### Books and library
 
 - The library lives on the SD card (books and their pictures); the reader formats the card and copes with it being taken out: a warning, the place kept, the library rebuilt when it comes back.
-- Converters for EPUB, PDF (scanned ones too), Markdown and text, on the phone and on the Mac; the Mac converter also recovers tables and symbol-font bullets from PDFs, and an OCR tool turns scanned books into EPUBs.
+- Converters for EPUB, PDF (scanned ones too), Markdown, text and subtitles (.srt, .vtt), on the phone and on the Mac; the Mac converter also recovers tables and symbol-font bullets from PDFs, and an OCR tool turns scanned books into EPUBs.
+- Films and audio-description texts: subtitles read as a book (a heading every 10 minutes for Chapters), at your speed or in **film time** (Speed means > Film time), each line when the film would show it.
+- The library shows each book's cover as a few blocks of colour beside its name.
 - Books added from the phone page by choosing or dropping a file; deleting with a confirmation.
 
 ### Phone page, Mac and browser

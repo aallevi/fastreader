@@ -954,6 +954,7 @@ impl App {
         reader.set_chunk(settings.chunk);
         reader.set_pacing(settings.pacing);
         reader.set_true_pace(settings.true_pace);
+        reader.set_film_time(settings.film_time);
         reader.seek(settings.pos as usize, 0);
         let mut app = App {
             reader,
@@ -1935,6 +1936,7 @@ impl App {
         self.reader.set_wpm(s.wpm);
         self.reader.set_pacing(s.pacing);
         self.reader.set_true_pace(s.true_pace);
+        self.reader.set_film_time(s.film_time);
         self.apply_mode();
         if display {
             self.effect(Effect::Display);
@@ -2281,8 +2283,13 @@ impl App {
                 self.reader.set_pacing(self.settings.pacing);
             }
             PickKind::Pace => {
-                self.settings.true_pace = sel == 1;
-                self.reader.set_true_pace(sel == 1);
+                // Film time keeps the speed's meaning for other books.
+                if sel < 2 {
+                    self.settings.true_pace = sel == 1;
+                    self.reader.set_true_pace(sel == 1);
+                }
+                self.settings.film_time = sel == 2;
+                self.reader.set_film_time(sel == 2);
             }
             PickKind::Chapter => {
                 let start = self.reader.book.chapters()[sel as usize].0 as usize;
@@ -2328,7 +2335,7 @@ impl App {
             PickKind::SleepAfter => SLEEP_NAMES.len() as u8,
             PickKind::BreakAfter => BREAK_NAMES.len() as u8,
             PickKind::TryWarning => 3,
-            PickKind::Pace => 2,
+            PickKind::Pace => PACE_NAMES.len() as u8,
             PickKind::Mode => MODE_NAMES.len() as u8,
             PickKind::Spacing => SPACING_NAMES.len() as u8,
             PickKind::Paragraphs => PARAGRAPH_NAMES.len() as u8,
@@ -2457,7 +2464,7 @@ impl App {
             PickKind::BookInfo => (!self.settings.book_info) as u8,
             PickKind::DeleteWhich => self.settings.book,
             PickKind::DeleteConfirm => 0,
-            PickKind::Pace => self.settings.true_pace as u8,
+            PickKind::Pace => if self.settings.film_time { 2 } else { self.settings.true_pace as u8 },
             PickKind::Mode => self.settings.mode,
             PickKind::Spacing => self.settings.spacing,
             PickKind::Paragraphs => self.settings.indent as u8,

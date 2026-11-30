@@ -42,6 +42,11 @@
    - The app is mainly a hub that groups libraries (each reader's books, Zotero, feeds), and a library of its own for files that have no other home.
    - It handles reading tools (speed readers: the devices, the Mac's own reader view).
    - Every reader gets a hash (a stable identity, from pairing) and a custom name.
+   - **Stump (and other OPDS servers) as a library source** (2026-11-30, the user agreed): no plugin inside Stump (no plugin system found); Storno is a client of what Stump already serves. Stump runs on the Asus server, reached over Tailscale.
+     - Browse: the OPDS catalogue (`/opds/v1.2/catalog` or `/opds/v2.0/catalog`, Stump user and password) shows Stump's libraries and series in the sidebar beside the Mac's own library, Zotero and feeds; works the same with Calibre-web, Kavita or Komga.
+     - Send: picked books are downloaded, converted on the Mac (tools/convert.py, later the conversion engine) and synced to the chosen readers.
+     - Progress: the reader's word position is sent back as a percentage through Stump's KOReader sync (KOSync) endpoint, so Stump and its apps show where you are, and the other way round; when the two places differ, ask, never auto-pick.
+     - Later: the reader fetches converted books by itself over Wi-Fi, like the feeds.
    - To plan further with the user before building (waiting), and the rename to Storno across the project (repo, app, reader, Wi-Fi name) to be agreed first.
 3. **The Mac app as reader and readers manager.** The Mac app is one reader among the others and the place that runs them all.
    - Finding a reader: first look for it on the home Wi-Fi (fastreader.local); if it isn't there, look for the reader's own network ("FastReader") and offer to join it for the moment needed, then go back to the home network.
@@ -72,7 +77,7 @@
    - Not only books: articles saved from the web and RSS feed items live in the library too, in their own shelves (Books, Articles, each feed), with source, date and read state; unread first, "Clear old articles" at hand.
 8. **Lists and tables**: done in word and phrase mode (tables below the word or flashed), navigation (a table is a sentence, a cell a word), the converters (EPUB lists and tables, PDF tables on the Mac) and the phone page's book view. Still to do: page view indents list items and lays tables out as a grid; PDF tables in the phone page's converter.
 9. **Read state for books**: unread / reading / finished. Reaching the end offers "Mark as finished"; it can also be toggled from the Book menu and from the Library (and the phone page); finished books are marked in the list and their progress kept.
-10. **Zotero / server library**: browse and download books from the Asus server over Tailscale, convert on the server, send to the reader.
+10. **Zotero / server library**: browse and download books from the Asus server over Tailscale, convert on the server, send to the reader (Stump via OPDS: see Storno for Mac, item 3).
 11. Finnegans Wake (public domain in the EU since 2012; keep out of public repos until 2035 for the US).
 
 ## Later

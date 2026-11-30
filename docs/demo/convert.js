@@ -162,6 +162,27 @@ class Pictures {
     this.used += w * h * 2;
     return `{image:${this.list.length - 1}}`;
   }
+  // "<!-- cover: ... -->": the cover as 4 × 6 blocks of colour (RGB565 hex,
+  // row by row) for the reader's library, from the first picture when it
+  // comes before the text (fewer than 150 words), as tools/convert.py.
+  cover(text) {
+    const m = text.match(/\{image:(\d+)\}/);
+    if (!m || text.slice(0, m.index).split(/\s+/).filter(Boolean).length >= 150 || +m[1] >= this.list.length) return '';
+    const px = this.list[+m[1]], dv = new DataView(px.buffer), w = dv.getUint16(0, true), h = dv.getUint16(2, true);
+    let hex = '';
+    for (let gy = 0; gy < 6; gy++) for (let gx = 0; gx < 4; gx++) {
+      const y0 = Math.floor(gy * h / 6), y1 = Math.max(Math.floor((gy + 1) * h / 6), y0 + 1);
+      const x0 = Math.floor(gx * w / 4), x1 = Math.max(Math.floor((gx + 1) * w / 4), x0 + 1);
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+        const v = dv.getUint16(4 + 2 * (y * w + x), true);
+        r += Math.floor((v >> 11) * 255 / 31); g += Math.floor((v >> 5 & 63) * 255 / 63); b += Math.floor((v & 31) * 255 / 31); n++;
+      }
+      r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n);
+      hex += ((r >> 3) << 11 | (g >> 2) << 5 | b >> 3).toString(16).padStart(4, '0');
+    }
+    return `<!-- cover: ${hex} -->\n`;
+  }
   // Version 2: a table of (width, height, offset) first, so the reader can
   // fetch any one picture from its card without reading the others.
   blob() {
@@ -438,7 +459,7 @@ async function pdfToMarkup(file, progress) {
   // A short paragraph all in bold is a heading too ("CHAPTER I").
   const paras = out.map(t => (t.length < 60 && /^(\*\*[^*]+\*\*\s*)+$/.test(t)) ? '# ' + t.replace(/\*/g, '') : t);
   // Words hyphenated across two text blocks meet only in joinBroken.
-  return {title, author, text: joinBroken(paras).map(p => p.replace(/(\p{L})- (\p{Ll})/gu, '$1$2')).join('\n\n'), images: pics.blob(), pictures: pics.list.length, wanted: pics.wanted};
+  return {title, author, text: joinBroken(paras).map(p => p.replace(/(\p{L})- (\p{Ll})/gu, '$1$2')).join('\n\n'), images: pics.blob(), pictures: pics.list.length, wanted: pics.wanted, cover: pics.cover(joinBroken(paras).join('\n\n'))};
 }
 
 async function epubToMarkup(file) {
@@ -475,7 +496,7 @@ async function epubToMarkup(file) {
   // through Calibre): nothing to read word by word.
   if ((text.replace(/\{image:\d+\}/g, '').match(/\p{L}/gu) || []).length < 500)
     throw new Error('this EPUB has only pictures of the pages, no text: use a PDF with a text layer (OCR) instead');
-  return {title, author, text, images: pics.blob(), pictures: pics.list.length};
+  return {title, author, text, images: pics.blob(), pictures: pics.list.length, cover: pics.cover(text)};
 }
 // A film's subtitles (.srt, .vtt) as text to read (as tools/convert.py):
 // a line per subtitle, a new paragraph after 2 s or a new speaker ("- "),
@@ -484,7 +505,7 @@ function subsToMarkup(name, text) {
   const stamp = /(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})\s*-->\s*(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})/;
   const secs = (h, m, s, ms) => +(h || 0) * 3600 + +m * 60 + +s + +ms / 1000;
   const out = [];
-  let para = [], lastEnd = null, minute = -1, prev = '';
+  let para = [], lastEnd = null, minute = -1, prev = '', speaker = null;
   const flush = () => { if (para.length) { out.push(para.join(' ')); para = []; } };
   for (const block of text.replace(/\r/g, '').replace(/^﻿/, '').split(/\n\s*\n/)) {
     const lines = block.trim().split('\n');
@@ -495,16 +516,26 @@ function subsToMarkup(name, text) {
     const words = [];
     for (let l of lines.slice(at + 1)) {
       l = l.replace(/<[^>]*>|\{\\[^}]*\}/g, '').trim();
+      // A transcriber's speaker label ("[SPEAKER_00]: "): dropped; a new
+      // speaker starts a new paragraph.
+      const sp = l.match(/^\[?(SPEAKER[ _]?\d+)\]?:\s*/);
+      if (sp) {
+        l = l.slice(sp[0].length);
+        if (speaker !== null && sp[1] !== speaker) words.push('\0');
+        speaker = sp[1];
+      }
       if (l && l !== prev) { words.push(l); prev = l; } // rolling captions repeat
     }
     if (!words.length) continue;
     const ten = Math.floor(start / 600);
     if (ten !== minute) { flush(); out.push(`# ${Math.floor(ten / 6)}:${ten % 6}0`); minute = ten; }
     else if (lastEnd !== null && start - lastEnd >= 2) flush();
-    for (const l of words) {
+    words.forEach((l, k) => {
+      if (l === '\0') return flush();
       if (/^[-–—]/.test(l)) flush();
-      para.push(l);
-    }
+      // The film's time for the reader's film time mode (not a word).
+      para.push(k ? l : `{t:${Math.round(start * 1000)}-${Math.round(end * 1000)}} ${l}`);
+    });
     lastEnd = end;
   }
   flush();

@@ -187,7 +187,7 @@ function size(choice) {
         : name.endsWith('.pdf') ? await pdfToMarkup(f, m => msg(m))
         : /\.(srt|vtt)$/.test(name) ? subsToMarkup(f.name, await f.text())
         : plain(f.name, await f.text());
-      const head = `<!-- title: ${book.title} -->\n` + (book.author ? `<!-- author: ${book.author} -->\n` : '');
+      const head = `<!-- title: ${book.title} -->\n` + (book.author ? `<!-- author: ${book.author} -->\n` : '') + (book.cover || '');
       const bytes = new Uint8Array(await new Blob([head + book.text, ...(book.images ? [book.images] : [])]).arrayBuffer());
       if (db) stored.push(await done(store('readwrite').add(bytes.buffer)));
       put(bytes);

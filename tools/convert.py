@@ -338,10 +338,11 @@ def subtitles(text: str) -> str:
     """A film's subtitles (.srt, .vtt) as text to read: a line per subtitle,
     a new paragraph after a pause of 2 s or more or a new speaker ("- "),
     a heading every 10 minutes ("# 0:10") so Chapters finds a time. Sound
-    descriptions ("[door slams]") stay: brackets pause like punctuation."""
+    descriptions ("[door slams]") stay: brackets pause like punctuation.
+    Each subtitle starts with `{t:START-END}` (ms) for film time."""
     stamp = re.compile(r"(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})\s*-->\s*(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})")
     secs = lambda h, m, s, ms: int(h or 0) * 3600 + int(m) * 60 + int(s) + int(ms) / 1000
-    out, para, last_end, minute, prev = [], [], None, -1, ""
+    out, para, last_end, minute, prev, speaker = [], [], None, -1, "", None
     for block in re.split(r"\n\s*\n", text.replace("\r", "").lstrip("\ufeff")):
         lines = block.strip().split("\n")
         at = next((k for k, l in enumerate(lines) if stamp.search(l)), None)
@@ -352,6 +353,14 @@ def subtitles(text: str) -> str:
         words = []
         for l in lines[at + 1 :]:
             l = re.sub(r"<[^>]*>|\{\\[^}]*\}", "", l).strip()  # <i>, <c.colour>, {\an8}
+            # A transcriber's speaker label ("[SPEAKER_00]: "): dropped; a
+            # new speaker starts a new paragraph.
+            m = re.match(r"\[?(SPEAKER[ _]?\d+)\]?:\s*", l)
+            if m:
+                l = l[m.end():]
+                if speaker is not None and m.group(1) != speaker:
+                    words.append("\0")
+                speaker = m.group(1)
             if l and l != prev:  # rolling captions repeat the line before
                 words.append(l)
                 prev = l
@@ -367,11 +376,17 @@ def subtitles(text: str) -> str:
         elif last_end is not None and start - last_end >= 2 and para:
             out.append(" ".join(para))
             para = []
-        for l in words:
+        for k, l in enumerate(words):
+            if l == "\0":
+                if para:
+                    out.append(" ".join(para))
+                    para = []
+                continue
             if l.startswith(("-", "–", "—")) and para:
                 out.append(" ".join(para))
                 para = []
-            para.append(l)
+            # The film's time for the reader's film time mode (not a word).
+            para.append(f"{{t:{round(start * 1000)}-{round(end * 1000)}}} {l}" if k == 0 else l)
         last_end = end
     if para:
         out.append(" ".join(para))

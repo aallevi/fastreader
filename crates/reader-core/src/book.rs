@@ -245,6 +245,14 @@ pub fn parse_images(mut b: &[u8]) -> Vec<Image> {
     out
 }
 
+/// A subtitle: its first word and its time on screen in the film (ms).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cue {
+    pub word: u32,
+    pub start: u32,
+    pub end: u32,
+}
+
 /// One `<!-- key: value -->` line at the start of `s` (after line breaks):
 /// (key, value, the rest).
 fn header_line(s: &str) -> Option<(&str, &str, &str)> {
@@ -296,6 +304,9 @@ pub struct Book {
     pub tables: Vec<Table>,
     /// Pictures referenced by `{image:N}` marks in the text.
     pub images: Pictures,
+    /// Subtitles' times in the film (`{t:START-END}` marks), in word order:
+    /// empty for a book that isn't a film's subtitles.
+    cues: Vec<Cue>,
     /// Where the pictures' sharper copies start (`<!-- sharp: N -->`): picture
     /// k's is N + k, for zooming in while paused.
     pub sharp_from: Option<usize>,
@@ -316,7 +327,7 @@ pub struct Book {
 
 impl Book {
     pub fn new(title: impl Into<String>, source: &str) -> Self {
-        let (text, mut words, captions, lists, tables, heads) = tokenize(source);
+        let (text, mut words, captions, lists, tables, heads, cues) = tokenize(source);
         let mut chapters: Vec<(u32, String)> = Vec::new();
         let mut levels: Vec<u8> = Vec::new();
         let mut i = 0;
@@ -348,7 +359,7 @@ impl Book {
             *l = (*l - top).min(2);
         }
         mark_asides(&text, &mut words);
-        let mut b = Book { title: title.into(), author: String::new(), stand_in: false, sharp_from: None, lists, tables, figure_refs: Vec::new(), images: Pictures::Memory(Vec::new()), captions, text, words, cum: Vec::new(), chapters, levels, pacing: Pacing::default() };
+        let mut b = Book { title: title.into(), author: String::new(), stand_in: false, sharp_from: None, lists, tables, figure_refs: Vec::new(), images: Pictures::Memory(Vec::new()), captions, text, words, cum: Vec::new(), chapters, levels, pacing: Pacing::default(), cues };
         b.figure_refs = b.find_figure_refs();
         b.set_pacing(&Pacing::default());
         b
@@ -513,6 +524,34 @@ impl Book {
         b.author = author.into();
         b.sharp_from = sharp;
         b
+    }
+
+    /// A film's subtitles: the words carry the film's times.
+    pub fn has_film_time(&self) -> bool {
+        !self.cues.is_empty()
+    }
+
+    /// When word `i` comes up in the film (ms), for film time: a subtitle's
+    /// words share its time on screen evenly; headings between subtitles
+    /// take no time; past the end, the last subtitle's end.
+    pub fn film_ms(&self, i: usize) -> Option<u32> {
+        let first = self.cues.first()?;
+        let c = self.cues.partition_point(|c| c.word as usize <= i);
+        if c == 0 {
+            return Some(first.start);
+        }
+        let cue = self.cues[c - 1];
+        let next = self.cues.get(c).map_or(self.len(), |n| n.word as usize);
+        if i >= self.len() {
+            return Some(self.cues.last()?.end);
+        }
+        let reads = |k: usize| self.word(k).is_some_and(|w| !w.style.heading());
+        if !reads(i) {
+            return Some(self.cues.get(c).map_or(cue.end, |n| n.start));
+        }
+        let count = (cue.word as usize..next).filter(|&k| reads(k)).count().max(1) as u64;
+        let before = (cue.word as usize..i).filter(|&k| reads(k)).count() as u64;
+        Some(cue.start + ((cue.end - cue.start) as u64 * before / count) as u32)
     }
 
     /// The list word `i` is in, and which item.
@@ -923,7 +962,8 @@ fn table_row(line: &str) -> Option<Vec<&str>> {
 }
 
 /// Also returns each heading's first word and its number of `#`s.
-fn tokenize(source: &str) -> (ChunkedText, Chunked<Word>, Captions, Vec<List>, Vec<Table>, Vec<(u32, u8)>) {
+fn tokenize(source: &str) -> (ChunkedText, Chunked<Word>, Captions, Vec<List>, Vec<Table>, Vec<(u32, u8)>, Vec<Cue>) {
+    let mut cues: Vec<Cue> = Vec::new();
     let mut heads: Vec<(u32, u8)> = Vec::new();
     let mut text = ChunkedText::default();
     let mut words: Chunked<Word> = Chunked::new();
@@ -1100,6 +1140,13 @@ fn tokenize(source: &str) -> (ChunkedText, Chunked<Word>, Captions, Vec<List>, V
                 }
                 _ => {}
             }
+            // `{t:START-END}`: a subtitle's time in the film (ms), for its words.
+            if let Some((a, b)) = tok.strip_prefix("{t:").and_then(|r| r.strip_suffix('}')).and_then(|r| r.split_once('-')) {
+                if let (Ok(a), Ok(b)) = (a.parse::<u32>(), b.parse::<u32>()) {
+                    cues.push(Cue { word: words.len() as u32, start: a, end: b.max(a) });
+                }
+                continue;
+            }
             if let Some(n) = tok.strip_prefix("{image:").and_then(|r| r.strip_suffix('}')).and_then(|r| r.parse::<u32>().ok()) {
                 // A picture is its own paragraph, shown 4× a plain word (paragraph + 1 beat).
                 if let Some(last) = words.last_mut() {
@@ -1196,7 +1243,7 @@ fn tokenize(source: &str) -> (ChunkedText, Chunked<Word>, Captions, Vec<List>, V
     tables.retain(|t| !t.cells.is_empty());
     text.shrink_to_fit();
     words.shrink_to_fit();
-    (text, words, captions, lists, tables, heads)
+    (text, words, captions, lists, tables, heads, cues)
 }
 
 #[derive(Clone, Copy)]

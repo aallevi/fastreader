@@ -38,7 +38,7 @@ pub const POSITION_NAMES: [&str; 2] = ["Centred", "Recognition point"];
 pub const WELCOME_MIN: [u16; 5] = [0, 10, 20, 60, 180];
 pub const WELCOME_NAMES: [&str; 5] = ["Off", "After 10 minutes", "After 20 minutes", "After 1 hour", "After 3 hours"];
 pub const BRACKET_NAMES: [&str; 2] = ["In the text", "As side marks"];
-pub const PACE_NAMES: [&str; 2] = ["Base rate", "Real pace (pauses included)"];
+pub const PACE_NAMES: [&str; 3] = ["Base rate", "Real pace (pauses included)", "Film time (subtitles)"];
 
 pub const SKIP_NAMES: [&str; 6] = ["1 sentence", "5 words", "10 words", "25 words", "50 words", "1 paragraph"];
 
@@ -118,6 +118,8 @@ pub struct Settings {
     pub wifi: bool,
     /// The wpm number means the real average pace, pauses included.
     pub true_pace: bool,
+    /// Subtitles keep the film's times (books without them read at the speed).
+    pub film_time: bool,
     /// Word and Phrase modes: show ( … ) as marks at the screen's sides.
     pub brackets: bool,
     /// Where words sit: 0 centred, 1 on a fixed recognition point.
@@ -177,6 +179,7 @@ impl Default for Settings {
             highlight: true,
             wifi: false,
             true_pace: false,
+            film_time: false,
             brackets: true,
             position: 1,
             split_long: false,
@@ -215,7 +218,7 @@ const OLD_FIELDS: [&str; 27] = [
 ];
 
 /// Every setting the web page can change: (name, min, max).
-pub const FIELDS: [(&str, u16, u16); 41] = [
+pub const FIELDS: [(&str, u16, u16); 42] = [
     ("wpm", 100, 1000),
     ("theme", 0, 255),
     ("font", 0, 255),
@@ -243,6 +246,7 @@ pub const FIELDS: [(&str, u16, u16); 41] = [
     ("highlight", 0, 1),
     ("wifi", 0, 1),
     ("true_pace", 0, 1),
+    ("film_time", 0, 1),
     ("brackets", 0, 1),
     ("position", 0, 1),
     ("split_long", 0, 1),
@@ -286,6 +290,7 @@ impl Settings {
             "highlight" => self.highlight as u16,
             "wifi" => self.wifi as u16,
             "true_pace" => self.true_pace as u16,
+            "film_time" => self.film_time as u16,
             "brackets" => self.brackets as u16,
             "position" => self.position as u16,
             "split_long" => self.split_long as u16,
@@ -338,6 +343,7 @@ impl Settings {
             "highlight" => self.highlight = v != 0,
             "wifi" => self.wifi = v != 0,
             "true_pace" => self.true_pace = v != 0,
+            "film_time" => self.film_time = v != 0,
             "brackets" => self.brackets = v != 0,
             "position" => self.position = b,
             "split_long" => self.split_long = v != 0,
