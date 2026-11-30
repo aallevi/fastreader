@@ -13,19 +13,28 @@ import random, sys
 from pathlib import Path
 from PIL import Image
 
-MW, MH = 192, 256  # the master grid
-OW, OH = 72, 96    # what the reader shows
-CUT = 46           # the cut corner, top left (master pixels)
+# A microSD's proportions: 11 x 15 mm.
+MW, MH = 188, 256  # the master grid
+OW, OH = 70, 96    # what the reader shows
+CUT = 0            # (microSD: no cut corner)
 EDGE = 10          # the bevel's width
 LIGHT_FROM_LEFT = True
 
 def inside(x, y):
     if not (8 <= x < MW - 8 and 6 <= y < MH - 6):
         return False
-    if (x - 8) + (y - 6) < CUT:
+    # the microSD's notch on the left side: a step in, then a slant back out
+    n0, n1, n2 = int(MH * 0.36), int(MH * 0.44), int(MH * 0.52)
+    if n0 <= y < n1 and x < 8 + 14:
         return False
+    if n1 <= y < n2 and x < 8 + 14 - (y - n1) * 14 // (n2 - n1):
+        return False
+    # softly rounded corners
+    for (cx, cy) in ((14, 12), (MW - 15, 12), (14, MH - 13), (MW - 15, MH - 13)):
+        if abs(x - cx) <= 6 and abs(y - cy) <= 6 and (x - cx) ** 2 + (y - cy) ** 2 > 36 and ((x < cx) == (cx < MW // 2)) and ((y < cy) == (cy < MH // 2)):
+            return False
     # a chip out of the bottom-right corner (worn)
-    if (x - (MW - 9)) ** 2 + (y - (MH - 7)) ** 2 < 70:
+    if (x - (MW - 12)) ** 2 + (y - (MH - 9)) ** 2 < 50:
         return False
     return True
 
@@ -69,25 +78,30 @@ def rect(x0, y0, x1, y1, c):
         for x in range(x0, x1):
             if inside(x, y): px[x, y] = c
 
-# the red plastic: a thin moulded frame holding the contacts
-gx0, gx1, gy0, gy1 = 58, MW - 28, 22, 92
+# the red plastic around the contacts, and eight gold pads in a row near
+# the top (a microSD's), each lit hard on its left
+gx0, gx1, gy0, gy1 = 22, MW - 18, 16, 74
 rect(gx0, gy0, gx1, gy1, (150, 28, 30, 255))
-rect(gx0, gy0, gx0 + 4, gy1, (206, 64, 58, 255))        # lit left side
-rect(gx1 - 6, gy0, gx1, gy1, (84, 12, 14, 255))          # shadowed right
-rect(gx0, gy1 - 5, gx1, gy1, (96, 14, 16, 255))          # bottom lip
-# gold-plated contacts sunk in it, each lit hard on its left
-pw, gap = 18, 8
-for k in range(4):
-    x0 = gx0 + 9 + k * (pw + gap)
+rect(gx0, gy0, gx0 + 4, gy1, (206, 64, 58, 255))
+rect(gx1 - 5, gy0, gx1, gy1, (84, 12, 14, 255))
+rect(gx0, gy1 - 4, gx1, gy1, (96, 14, 16, 255))
+pw, gap = 13, 5
+for k in range(8):
+    x0 = gx0 + 7 + k * (pw + gap)
     x1 = x0 + pw
-    rect(x0, gy0 + 8, x1, gy1 - 10, (212, 164, 52, 255))
-    rect(x0, gy0 + 8, x0 + 4, gy1 - 10, (252, 226, 140, 255))   # the light catching its edge
-    rect(x1 - 4, gy0 + 8, x1, gy1 - 10, (138, 98, 24, 255))     # its shadow side
-    rect(x0, gy1 - 13, x1, gy1 - 10, (120, 84, 20, 255))
-    rect(x1, gy0 + 10, x1 + 3, gy1 - 8, (60, 8, 10, 255))        # the shadow it casts on the plastic
+    top = gy0 + 7 if k not in (0, 7) else gy0 + 14   # the end pads are shorter
+    rect(x0, top, x1, gy1 - 9, (212, 164, 52, 255))
+    rect(x0, top, x0 + 3, gy1 - 9, (252, 226, 140, 255))
+    rect(x1 - 3, top, x1, gy1 - 9, (138, 98, 24, 255))
+    rect(x0, gy1 - 12, x1, gy1 - 9, (120, 84, 20, 255))
+    rect(x1, top + 2, x1 + 2, gy1 - 7, (60, 8, 10, 255))
+
+# the grip lip along the bottom edge
+rect(16, MH - 30, MW - 16, MH - 27, (238, 238, 242, 255))
+rect(16, MH - 27, MW - 16, MH - 24, (110, 112, 118, 255))
 
 # an engraved SD logo panel: a recessed rectangle
-lx0, ly0, lx1, ly1 = 40, 128, MW - 30, 196
+lx0, ly0, lx1, ly1 = 36, 120, MW - 30, 186
 rect(lx0, ly0, lx1, ly1, (184, 186, 190, 255))
 rect(lx0, ly0, lx1, ly0 + 3, (120, 122, 128, 255))   # its top in shadow (recessed)
 rect(lx0, ly0, lx0 + 3, ly1, (120, 122, 128, 255))
@@ -95,7 +109,7 @@ rect(lx1 - 3, ly0, lx1, ly1, (240, 240, 244, 255))   # the far edge lit
 rect(lx0, ly1 - 3, lx1, ly1, (226, 226, 230, 255))
 FONT = {"S": ["#####", "#....", "#....", "#####", "....#", "....#", "#####"],
         "D": ["####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."]}
-sc, ox, oy = 6, lx0 + 22, ly0 + 13
+sc, ox, oy = 6, lx0 + 20, ly0 + 12
 for ch in "SD":
     for j, row in enumerate(FONT[ch]):
         for i, c in enumerate(row):
@@ -110,10 +124,10 @@ def scratch(x0, y0, n, dx, dy):
         x, y = int(x0 + i * dx), int(y0 + i * dy)
         if inside(x, y): px[x, y] = (110, 112, 118, 255)
         if inside(x, y - 1): px[x, y - 1] = (244, 244, 248, 255)
-scratch(24, 210, 40, 1, 0.35)
+scratch(24, 200, 40, 1, 0.35)
 scratch(110, 214, 22, 1, -0.6)
-scratch(30, 110, 18, 1, 0.9)
-for (cx, cy, rad) in [(150, 228, 6), (36, 72, 4), (128, 112, 3)]:
+scratch(40, 96, 18, 1, 0.9)
+for (cx, cy, rad) in [(150, 210, 6), (40, 200, 4), (150, 104, 3)]:
     for y in range(cy - rad, cy + rad):
         for x in range(cx - rad, cx + rad):
             if (x - cx) ** 2 + (y - cy) ** 2 < rad * rad and inside(x, y) and random.random() < 0.8:
