@@ -245,6 +245,43 @@ pub fn parse_images(mut b: &[u8]) -> Vec<Image> {
     out
 }
 
+/// One `<!-- key: value -->` line at the start of `s` (after line breaks):
+/// (key, value, the rest).
+fn header_line(s: &str) -> Option<(&str, &str, &str)> {
+    let (inner, rest) = s.trim_start_matches(['\n', '\r']).strip_prefix("<!-- ")?.split_once("-->")?;
+    let (key, value) = inner.split_once(':')?;
+    let key = key.trim();
+    (!key.is_empty() && key.bytes().all(|c| c.is_ascii_lowercase())).then_some((key, value.trim(), rest))
+}
+
+/// A cover's colours, very coarse: `COVER_W` × `COVER_H` cells, row by row,
+/// in the reader's colours (RGB565). Drawn beside the book's name in the
+/// library, so a book can be told by its cover's colours at a glance.
+pub type Cover = [u16; COVER_W * COVER_H];
+pub const COVER_W: usize = 4;
+pub const COVER_H: usize = 6;
+
+/// The cover from a book's header (`<!-- cover: ... -->`, a 4-digit hex
+/// colour per cell); only the first few hundred bytes are needed.
+pub fn cover(head: &str) -> Option<Cover> {
+    let mut body = head.strip_prefix("<!-- title:").and_then(|r| r.split_once("-->"))?.1;
+    while let Some((key, value, rest)) = header_line(body) {
+        if key == "cover" {
+            let mut c = [0u16; COVER_W * COVER_H];
+            let hex = value.as_bytes();
+            if hex.len() != c.len() * 4 {
+                return None;
+            }
+            for (i, cell) in c.iter_mut().enumerate() {
+                *cell = u16::from_str_radix(core::str::from_utf8(&hex[i * 4..i * 4 + 4]).ok()?, 16).ok()?;
+            }
+            return Some(c);
+        }
+        body = rest;
+    }
+    None
+}
+
 pub struct Book {
     pub title: String,
     /// From an `<!-- author: ... -->` line; empty when the book has none.
@@ -454,22 +491,24 @@ impl Book {
     }
 
     /// Builds a book from converter output: an optional first line
-    /// `<!-- title: ... -->` names it, otherwise `fallback` does; an
-    /// `<!-- author: ... -->` line may follow, then `<!-- sharp: N -->`.
+    /// `<!-- title: ... -->` names it, otherwise `fallback` does; header
+    /// lines may follow: `<!-- author: ... -->`, `<!-- sharp: N -->`,
+    /// `<!-- cover: ... -->` (see [`cover`]).
     pub fn parse(source: &str, fallback: &str) -> Self {
-        let (title, body) = match source.strip_prefix("<!-- title:").and_then(|r| r.split_once("-->")) {
+        let (title, mut body) = match source.strip_prefix("<!-- title:").and_then(|r| r.split_once("-->")) {
             Some((t, rest)) => (t.trim(), rest),
             None => (fallback, source),
         };
-        let (author, body) = match body.trim_start_matches(['\n', '\r']).strip_prefix("<!-- author:").and_then(|r| r.split_once("-->")) {
-            Some((a, rest)) => (a.trim(), rest),
-            None => ("", body),
-        };
-        // `<!-- sharp: N -->`: the pictures from N on are sharper copies.
-        let (sharp, body) = match body.trim_start_matches(['\n', '\r']).strip_prefix("<!-- sharp:").and_then(|r| r.split_once("-->")) {
-            Some((n, rest)) => (n.trim().parse().ok(), rest),
-            None => (None, body),
-        };
+        let (mut author, mut sharp) = ("", None);
+        while let Some((key, value, rest)) = header_line(body) {
+            match key {
+                "author" => author = value,
+                // The pictures from N on are sharper copies.
+                "sharp" => sharp = value.parse().ok(),
+                _ => {}
+            }
+            body = rest;
+        }
         let mut b = Book::new(title, body);
         b.author = author.into();
         b.sharp_from = sharp;
@@ -1984,6 +2023,18 @@ mod tests {
         let cell = w(2); // "word" in a cell, then a breath before the next column
         assert_eq!(cell, Pause::Sentence.weight(&b.pacing) * 2, "a cell's word: its time (with the column's breath) doubled");
         assert_eq!(outside * 2, Pause::Normal.weight(&b.pacing) * 2);
+    }
+
+    #[test]
+    fn cover_line_in_the_header() {
+        let hex: String = (0..24).map(|i| alloc::format!("{:04x}", i * 0x0841)).collect();
+        let src = alloc::format!("<!-- title: T -->\n<!-- author: A -->\n<!-- sharp: 3 -->\n<!-- cover: {hex} -->\n# I\nTesto.");
+        let c = cover(&src).expect("cover read");
+        assert_eq!((c[0], c[1], c[23]), (0, 0x0841, 23 * 0x0841));
+        let b = Book::parse(&src, "f");
+        assert_eq!((b.author.as_str(), b.sharp_from, b.len()), ("A", Some(3), 2), "the cover line is not read as words");
+        assert_eq!(cover("<!-- title: T -->\n# I\nTesto."), None);
+        assert_eq!(cover("<!-- title: T -->\n<!-- cover: 12 -->\n"), None, "a short cover is ignored");
     }
 
     #[test]

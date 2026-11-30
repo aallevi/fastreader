@@ -309,6 +309,30 @@ class Images:
         return bytes(out)
 
 
+COVER_W, COVER_H = 4, 6  # the library's cover blocks (reader-core book::Cover)
+
+
+def cover_line(text: str, pictures) -> str:
+    """`<!-- cover: ... -->`: the cover as 4 × 6 blocks of colour (RGB565 hex,
+    row by row), for the reader's library list. The cover is the book's first
+    picture when it comes before any real text (fewer than 150 words);
+    `pictures` lists (width, height, RGB565 bytes)."""
+    m = re.search(r"\{image:(\d+)\}", text)
+    if not m or len(text[: m.start()].split()) >= 150 or int(m.group(1)) >= len(pictures):
+        return ""
+    import numpy as np
+    w, h, px = pictures[int(m.group(1))]
+    v = np.frombuffer(px, "<u2").reshape(h, w).astype(np.uint32)
+    rgb = np.stack([(v >> 11) * 255 // 31, (v >> 5 & 63) * 255 // 63, (v & 31) * 255 // 31], axis=2)
+    cells = []
+    for gy in range(COVER_H):
+        for gx in range(COVER_W):
+            c = rgb[gy * h // COVER_H : max((gy + 1) * h // COVER_H, gy * h // COVER_H + 1), gx * w // COVER_W : max((gx + 1) * w // COVER_W, gx * w // COVER_W + 1)].reshape(-1, 3).mean(axis=0)
+            r, g, b = (int(round(x)) for x in c)
+            cells.append(f"{(r >> 3) << 11 | (g >> 2) << 5 | b >> 3:04x}")
+    return f"<!-- cover: {''.join(cells)} -->\n"
+
+
 def css_classes(css: str):
     bold, italic = set(), set()
     for sel, body in re.findall(r"([^{}]+)\{([^}]*)\}", css):
@@ -629,7 +653,7 @@ def main():
         else:
             dest = a.out / f"{slug(title)}.md"
         author = getattr(images, "author", "")
-        head = f"<!-- title: {title} -->\n" + (f"<!-- author: {author} -->\n" if author else "") + images.header()
+        head = f"<!-- title: {title} -->\n" + (f"<!-- author: {author} -->\n" if author else "") + images.header() + cover_line(text, images.items)
         dest.write_bytes(f"{head}{text}".encode() + images.section())
         words = len(text.split())
         heads = len(re.findall(r"(?m)^#{1,6} ", text))

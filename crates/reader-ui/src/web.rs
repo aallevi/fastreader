@@ -467,7 +467,7 @@ mod tests {
         use reader_core::app::{BookInfo, Place};
         let mut a = App::new(reader_core::Book::new("t", "x"), crate::CATALOG, Settings::default());
         a.library = alloc::vec!["Gombrich".into(), "Notes \"1\"".into()];
-        a.library_info = alloc::vec![BookInfo { place: Place::Card, bytes: 30_000_000 }, BookInfo { place: Place::Flash, bytes: 2048 }];
+        a.library_info = alloc::vec![BookInfo { place: Place::Card, bytes: 30_000_000, cover: None }, BookInfo { place: Place::Flash, bytes: 2048, cover: None }];
         let Body::Text(j) = respond(&mut a, "GET", "/books", 0).body else { panic!() };
         assert_eq!(j, r#"[{"i":0,"title":"Gombrich","place":"card","kb":29296,"open":true},{"i":1,"title":"Notes \"1\"","place":"memory","kb":2,"open":false}]"#);
     }

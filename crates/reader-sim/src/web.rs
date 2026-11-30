@@ -67,7 +67,7 @@ fn handle(mut stream: TcpStream, app: &Mutex<App>, books: &Mutex<Vec<PathBuf>>, 
         std::fs::write(&file, &body)?;
         books.lock().unwrap().push(file);
         let place = if on_card { reader_core::app::Place::Card } else { reader_core::app::Place::Flash };
-        app.lock().unwrap().book_added(title, reader_core::app::BookInfo { place, bytes: length as u32 }, now);
+        app.lock().unwrap().book_added(title, reader_core::app::BookInfo { place, bytes: length as u32, cover: reader_core::book::cover(&String::from_utf8_lossy(&body[..body.len().min(512)])) }, now);
         return write!(stream, "HTTP/1.1 202 Accepted\r\nConnection: close\r\n\r\nsaving");
     }
     // Deleting, as on the device: needs the page's confirmation, and only

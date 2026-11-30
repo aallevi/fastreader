@@ -2816,6 +2816,9 @@ fn draw_list(f: &mut Fonts, cv: &mut Canvas, c: &Ctx) {
     };
     let fam_list = layout::is_font_list(app);
     let theme_list = matches!(app.screen, Screen::Pick { kind: reader_core::app::PickKind::Theme, .. });
+    // The library: each book's cover as a few blocks of colour beside its
+    // name (room kept only when some book has one).
+    let covers = matches!(app.screen, Screen::Pick { kind: reader_core::app::PickKind::Book, .. }) && app.library_info.iter().any(|b| b.cover.is_some());
     let text_c = th.row.text;
     // Windows 98: read-only facts sit in a sunken white box, like a
     // properties panel.
@@ -2889,6 +2892,29 @@ fn draw_list(f: &mut Fonts, cv: &mut Canvas, c: &Ctx) {
                         cv.circle(rcx, r.cy(), l.px(2.6), Paint::Solid(fg));
                     }
                     x += l.px(16.0);
+                }
+                if covers {
+                    use reader_core::book::{COVER_H, COVER_W};
+                    // Whole-pixel cells, so the blocks stay crisp; the row
+                    // keeps its height.
+                    let cell = ((r.h - l.i(4.0)) / COVER_H as i32).max(2);
+                    let (gw, gh) = (cell * COVER_W as i32, cell * COVER_H as i32);
+                    let (gx, gy) = (x.round() as i32, r.y + (r.h - gh) / 2);
+                    match app.library_info.get(*i as usize).and_then(|b| b.cover) {
+                        Some(cv_cells) => {
+                            for (k, &c) in cv_cells.iter().enumerate() {
+                                let (cx, cy) = ((k % COVER_W) as i32, (k / COVER_W) as i32);
+                                cv.fill(Rect::new(gx + cx * cell, gy + cy * cell, cell, cell), crate::color::from565(c));
+                            }
+                        }
+                        // No cover: an empty frame, so the names still line up.
+                        None => {
+                            for e in [Rect::new(gx, gy, gw, 1), Rect::new(gx, gy + gh - 1, gw, 1), Rect::new(gx, gy, 1, gh), Rect::new(gx + gw - 1, gy, 1, gh)] {
+                                cv.fill(e, mix(dim, th.row.face[0].1, 150));
+                            }
+                        }
+                    }
+                    x = (gx + gw) as f32 + l.px(8.0);
                 }
                 let label = up(th, &label);
                 let base = r.cy() + l.px(4.8);

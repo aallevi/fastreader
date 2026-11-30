@@ -272,7 +272,13 @@ fn run_window(first: Option<PathBuf>, (w, h): (u32, u32), scale: Scale, headless
         .map(|p| {
             use reader_core::app::{BookInfo, Place};
             let place = if p.starts_with(SIM_CARD) { Place::Card } else if p.starts_with(UPLOADS) { Place::Flash } else { Place::Builtin };
-            BookInfo { place, bytes: std::fs::metadata(p).map_or(0, |m| m.len() as u32) }
+            let cover = std::fs::File::open(p).ok().and_then(|f| {
+                use std::io::Read;
+                let mut head = Vec::new();
+                f.take(512).read_to_end(&mut head).ok()?;
+                reader_core::book::cover(&String::from_utf8_lossy(&head))
+            });
+            BookInfo { place, bytes: std::fs::metadata(p).map_or(0, |m| m.len() as u32), cover }
         })
         .collect();
     app.positions = std::fs::read_to_string(positions_path())

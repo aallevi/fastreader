@@ -764,6 +764,8 @@ pub enum Place {
 pub struct BookInfo {
     pub place: Place,
     pub bytes: u32,
+    /// Its cover's colours, for the library list (books converted with one).
+    pub cover: Option<crate::book::Cover>,
 }
 
 /// The SD card, as the platform found it.
@@ -1800,7 +1802,7 @@ impl App {
     /// A book arrived from the browser and is now in the library.
     pub fn book_added(&mut self, title: String, info: BookInfo, now: u64) {
         self.library.push(title);
-        self.library_info.resize(self.library.len() - 1, BookInfo { place: Place::Builtin, bytes: 0 });
+        self.library_info.resize(self.library.len() - 1, BookInfo { place: Place::Builtin, bytes: 0, cover: None });
         self.library_info.push(info);
         self.positions.resize(self.library.len(), 0);
         let fb = Feedback::ok(Msg::BookAdded);
@@ -3126,7 +3128,7 @@ mod tests {
         let mut a = app();
         a.library = alloc::vec!["Built in".into()];
         a.reader.seek(7, 0);
-        a.book_added("Uploaded".into(), BookInfo { place: Place::Flash, bytes: 0 }, 0);
+        a.book_added("Uploaded".into(), BookInfo { place: Place::Flash, bytes: 0, cover: None }, 0);
         a.open_book(Book::new("Uploaded", "uno due tre"), 1);
         a.books_removed(1, 10);
         assert_eq!(a.library.len(), 1);
@@ -3297,7 +3299,7 @@ mod tests {
     fn card_removed_opens_the_library_when_its_book_was_open() {
         let mut a = app();
         a.library = alloc::vec!["flash book".into(), "card book".into()];
-        a.library_info = alloc::vec![BookInfo { place: Place::Flash, bytes: 1 }, BookInfo { place: Place::Card, bytes: 1 }];
+        a.library_info = alloc::vec![BookInfo { place: Place::Flash, bytes: 1, cover: None }, BookInfo { place: Place::Card, bytes: 1, cover: None }];
         a.settings.book = 0;
         a.handle(Select, 5); // playing
         a.card_removed(10);

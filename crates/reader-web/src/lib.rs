@@ -125,13 +125,14 @@ pub extern "C" fn add_book(added: u32) -> u32 {
         let book = Book::from_bytes(&bytes, "Book");
         let i = d.books.len();
         let size = bytes.len() as u32;
+        let cover = reader_core::book::cover(&String::from_utf8_lossy(&bytes[..bytes.len().min(512)]));
         d.books.push(bytes);
         if added == 0 {
             d.builtin = d.books.len();
         }
         d.app.library.push(book.title.clone());
         let place = if added == 0 { Place::Builtin } else { Place::Flash };
-        d.app.library_info.push(BookInfo { place, bytes: size });
+        d.app.library_info.push(BookInfo { place, bytes: size, cover });
         d.app.positions.resize(d.app.library.len(), 0);
         // A first visit opens the demo's first book at its first chapter
         // ("I"), past the front matter (Looking-Glass's chess problem).

@@ -45,6 +45,8 @@ pub struct Stored {
     pub title: String,
     pub file: String,
     pub len: u32,
+    /// Its cover's colours, from the header (books converted with one).
+    pub cover: Option<reader_core::book::Cover>,
 }
 
 enum State {
@@ -218,11 +220,13 @@ impl Card {
         found
             .into_iter()
             .map(|(file, len)| {
-                let mut head = [0u8; 300];
+                // Title, author, sharp copies and the cover line.
+                let mut head = [0u8; 512];
                 let n = self.read_at(&file, 0, &mut head).unwrap_or(0);
                 let head = String::from_utf8_lossy(&head[..n]);
                 let title = reader_core::Book::parse(&head, &file).title;
-                Stored { title, file, len }
+                let cover = reader_core::book::cover(&head);
+                Stored { title, file, len, cover }
             })
             .collect::<Vec<_>>()
             .into_iter()

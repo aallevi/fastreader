@@ -411,6 +411,7 @@ async fn http(stack: Stack<'static>, app: &'static RefCell<App>, inbox: &'static
                         let mut written = 0usize;
                         let mut ok = true;
                         let first = &head[start..n.min(start + length)];
+                        let cover = reader_core::book::cover(&String::from_utf8_lossy(first));
                         if !first.is_empty() {
                             ok &= sd.borrow_mut().as_mut().is_some_and(|c| c.write(file, first));
                             written += first.len();
@@ -430,7 +431,7 @@ async fn http(stack: Stack<'static>, app: &'static RefCell<App>, inbox: &'static
                             c.finish(file, &name, done);
                         }
                         if done {
-                            inbox.borrow_mut().card_added = Some(card::Stored { title, file: name, len: length as u32 });
+                            inbox.borrow_mut().card_added = Some(card::Stored { title, file: name, len: length as u32, cover });
                             b"HTTP/1.1 202 Accepted\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nsaving"
                         } else {
                             b"HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nupload interrupted"

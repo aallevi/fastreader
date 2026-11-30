@@ -255,8 +255,8 @@ async fn main(spawner: Spawner) -> ! {
         .collect();
     app.library_info = uploads
         .iter()
-        .map(|s| reader_core::app::BookInfo { place: reader_core::app::Place::Flash, bytes: s.len })
-        .chain(card_books.iter().map(|s| reader_core::app::BookInfo { place: reader_core::app::Place::Card, bytes: s.len }))
+        .map(|s| reader_core::app::BookInfo { place: reader_core::app::Place::Flash, bytes: s.len, cover: None })
+        .chain(card_books.iter().map(|s| reader_core::app::BookInfo { place: reader_core::app::Place::Card, bytes: s.len, cover: s.cover }))
         .collect();
     app.card = card_cell.borrow().as_ref().and_then(|c| c.status(&card_books));
     println!("library: {} books ({} uploaded to flash, {} on the card)", app.library.len(), uploads.len(), card_books.len());
@@ -450,8 +450,8 @@ async fn main(spawner: Spawner) -> ! {
                         .collect();
                     app.library_info = uploads
                         .iter()
-                        .map(|s| reader_core::app::BookInfo { place: reader_core::app::Place::Flash, bytes: s.len })
-                        .chain(card_books.iter().map(|s| reader_core::app::BookInfo { place: reader_core::app::Place::Card, bytes: s.len }))
+                        .map(|s| reader_core::app::BookInfo { place: reader_core::app::Place::Flash, bytes: s.len, cover: None })
+                        .chain(card_books.iter().map(|s| reader_core::app::BookInfo { place: reader_core::app::Place::Card, bytes: s.len, cover: s.cover }))
                         .collect();
                     app.positions.resize(app.library.len().max(1), 0);
                     app.card = card_cell.borrow().as_ref().and_then(|c| c.status(&card_books));
@@ -559,7 +559,7 @@ async fn main(spawner: Spawner) -> ! {
                     println!("library: stored {:?} ({} bytes)", stored.title, stored.len);
                     let bytes = stored.len;
                     uploads.push(stored);
-                    app.book_added(title, reader_core::app::BookInfo { place: reader_core::app::Place::Flash, bytes }, now);
+                    app.book_added(title, reader_core::app::BookInfo { place: reader_core::app::Place::Flash, bytes, cover: None }, now);
                 }
                 Err(e) => println!("library: {}", e),
             }
@@ -582,8 +582,8 @@ async fn main(spawner: Spawner) -> ! {
             println!("card: stored {:?} ({} bytes)", stored.title, stored.len);
             card_books.push(stored.clone());
             app.card = card_cell.borrow().as_ref().and_then(|c| c.status(&card_books));
-            let bytes = stored.len;
-            app.book_added(stored.title, reader_core::app::BookInfo { place: reader_core::app::Place::Card, bytes }, now);
+            let (bytes, cover) = (stored.len, stored.cover);
+            app.book_added(stored.title, reader_core::app::BookInfo { place: reader_core::app::Place::Card, bytes, cover }, now);
         }
         // Deleting, confirmed on the page: one book, or every book in one place.
         // Library order: flash uploads first, then the card's books.

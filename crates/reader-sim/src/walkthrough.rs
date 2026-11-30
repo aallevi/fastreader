@@ -189,8 +189,8 @@ pub fn run(dir: &Path, (w, h): (u32, u32)) {
     r.shot("menu-book");
     r.app.library = vec!["The Quiet Machine".into(), "La storia dell'arte".into()];
     r.app.library_info = vec![
-        reader_core::app::BookInfo { place: reader_core::app::Place::Card, bytes: 1_200 },
-        reader_core::app::BookInfo { place: reader_core::app::Place::Card, bytes: 29_601_778 },
+        reader_core::app::BookInfo { place: reader_core::app::Place::Card, bytes: 1_200, cover: None },
+        reader_core::app::BookInfo { place: reader_core::app::Place::Card, bytes: 29_601_778, cover: None },
     ];
     r.tap_row("Delete a book…");
     r.shot("delete-which");
