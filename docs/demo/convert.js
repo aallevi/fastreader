@@ -477,4 +477,37 @@ async function epubToMarkup(file) {
     throw new Error('this EPUB has only pictures of the pages, no text: use a PDF with a text layer (OCR) instead');
   return {title, author, text, images: pics.blob(), pictures: pics.list.length};
 }
+// A film's subtitles (.srt, .vtt) as text to read (as tools/convert.py):
+// a line per subtitle, a new paragraph after 2 s or a new speaker ("- "),
+// a heading every 10 minutes ("# 0:10") so Chapters finds a time.
+function subsToMarkup(name, text) {
+  const stamp = /(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})\s*-->\s*(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})/;
+  const secs = (h, m, s, ms) => +(h || 0) * 3600 + +m * 60 + +s + +ms / 1000;
+  const out = [];
+  let para = [], lastEnd = null, minute = -1, prev = '';
+  const flush = () => { if (para.length) { out.push(para.join(' ')); para = []; } };
+  for (const block of text.replace(/\r/g, '').replace(/^﻿/, '').split(/\n\s*\n/)) {
+    const lines = block.trim().split('\n');
+    const at = lines.findIndex(l => stamp.test(l));
+    if (at < 0) continue; // the WEBVTT header, NOTE and STYLE blocks
+    const m = lines[at].match(stamp);
+    const start = secs(m[1], m[2], m[3], m[4]), end = secs(m[5], m[6], m[7], m[8]);
+    const words = [];
+    for (let l of lines.slice(at + 1)) {
+      l = l.replace(/<[^>]*>|\{\\[^}]*\}/g, '').trim();
+      if (l && l !== prev) { words.push(l); prev = l; } // rolling captions repeat
+    }
+    if (!words.length) continue;
+    const ten = Math.floor(start / 600);
+    if (ten !== minute) { flush(); out.push(`# ${Math.floor(ten / 6)}:${ten % 6}0`); minute = ten; }
+    else if (lastEnd !== null && start - lastEnd >= 2) flush();
+    for (const l of words) {
+      if (/^[-–—]/.test(l)) flush();
+      para.push(l);
+    }
+    lastEnd = end;
+  }
+  flush();
+  return {title: name.replace(/\.[^.]*$/, ''), author: '', text: out.join('\n\n').replace(/[*_]/g, '') + '\n'};
+}
 // ---- converters end

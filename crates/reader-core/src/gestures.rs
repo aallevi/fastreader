@@ -35,8 +35,8 @@ pub enum Event {
 pub enum BootAction {
     /// One short press: the screen and touch off (or back on).
     Blank,
-    /// Two quick presses: play / pause.
-    PlayPause,
+    /// Two quick presses: page view, or back to word by word.
+    PageView,
     /// Held for two seconds: sleep.
     Sleep,
 }
@@ -143,7 +143,7 @@ pub struct Button {
 
 impl Button {
     /// The BOOT button: one short press blanks the screen and touch (or
-    /// brings them back), two quick presses play or pause, holding it two
+    /// brings them back), two quick presses switch between page view and word by word, holding it two
     /// seconds puts the reader to sleep. Call it every turn of the loop:
     /// a single press is only known once the double-press time is over.
     pub fn update(&mut self, pressed: bool, now: u64) -> Option<Event> {
@@ -164,7 +164,7 @@ impl Button {
                     return None;
                 }
                 if self.pending.take().is_some() {
-                    return Some(Event::Boot(BootAction::PlayPause));
+                    return Some(Event::Boot(BootAction::PageView));
                 }
                 self.pending = Some(now);
                 None
@@ -196,7 +196,7 @@ mod tests {
             seq.iter().filter_map(|&(p, t)| b.update(p, t)).collect::<Vec<_>>()
         };
         assert_eq!(run(&[(true, 0), (false, 80), (false, 300), (false, 500)]), [Event::Boot(BootAction::Blank)], "one press: blank, once the double time is over");
-        assert_eq!(run(&[(true, 0), (false, 80), (true, 200), (false, 280), (false, 900)]), [Event::Boot(BootAction::PlayPause)], "two quick presses: play/pause");
+        assert_eq!(run(&[(true, 0), (false, 80), (true, 200), (false, 280), (false, 900)]), [Event::Boot(BootAction::PageView)], "two quick presses: page view / word by word");
         assert_eq!(run(&[(true, 0), (true, 1_000), (true, 2_000), (false, 2_100), (false, 3_000)]), [Event::Boot(BootAction::Sleep)], "held two seconds: sleep, nothing else");
     }
 

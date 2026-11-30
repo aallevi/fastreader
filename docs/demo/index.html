@@ -35,7 +35,7 @@
 <canvas id="screen" aria-label="The reader's screen"></canvas>
 <div class="bar">
   <span>Tap ▶ to read · ⚙ 📖 📚 Aa for the menus · keys <kbd>space</kbd> <kbd>←</kbd><kbd>→</kbd> <kbd>↑</kbd><kbd>↓</kbd> <kbd>M</kbd></span>
-  <label>Add a book (EPUB, PDF, .md, .txt, or drop it here)<input type="file" id="file" accept=".epub,.pdf,.md,.txt,text/plain,application/pdf"></label>
+  <label>Add a book (EPUB, PDF, .md, .txt, subtitles, or drop it here)<input type="file" id="file" accept=".epub,.pdf,.md,.txt,.srt,.vtt,text/plain,application/pdf"></label>
   <span>Screen <select id="display" aria-label="Screen">
     <option value="fill">Fill the page</option>
     <option value="320x240">The reader: ES3C28P, 320×240</option>
@@ -185,6 +185,7 @@ function size(choice) {
       const name = f.name.toLowerCase();
       const book = name.endsWith('.epub') ? await epubToMarkup(f)
         : name.endsWith('.pdf') ? await pdfToMarkup(f, m => msg(m))
+        : /\.(srt|vtt)$/.test(name) ? subsToMarkup(f.name, await f.text())
         : plain(f.name, await f.text());
       const head = `<!-- title: ${book.title} -->\n` + (book.author ? `<!-- author: ${book.author} -->\n` : '');
       const bytes = new Uint8Array(await new Blob([head + book.text, ...(book.images ? [book.images] : [])]).arrayBuffer());

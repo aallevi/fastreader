@@ -11,6 +11,7 @@ Output is plain text with a light Markdown subset (what reader-core reads):
 PDF: chapters come from the table of contents when there is one, otherwise
 from text noticeably larger than the body size. Running headers, footers
 and page numbers are dropped, hyphenated line ends are rejoined.
+Subtitles (.srt, .vtt): a film's dialogue to read, a heading every 10 minutes.
 EPUB: follows the spine order; h1–h4 are headings; b/strong and i/em (and
 CSS classes that set bold/italic) are kept. Images, scripts and note
 markers are skipped.
@@ -333,6 +334,50 @@ def cover_line(text: str, pictures) -> str:
     return f"<!-- cover: {''.join(cells)} -->\n"
 
 
+def subtitles(text: str) -> str:
+    """A film's subtitles (.srt, .vtt) as text to read: a line per subtitle,
+    a new paragraph after a pause of 2 s or more or a new speaker ("- "),
+    a heading every 10 minutes ("# 0:10") so Chapters finds a time. Sound
+    descriptions ("[door slams]") stay: brackets pause like punctuation."""
+    stamp = re.compile(r"(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})\s*-->\s*(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})")
+    secs = lambda h, m, s, ms: int(h or 0) * 3600 + int(m) * 60 + int(s) + int(ms) / 1000
+    out, para, last_end, minute, prev = [], [], None, -1, ""
+    for block in re.split(r"\n\s*\n", text.replace("\r", "").lstrip("\ufeff")):
+        lines = block.strip().split("\n")
+        at = next((k for k, l in enumerate(lines) if stamp.search(l)), None)
+        if at is None:
+            continue  # the WEBVTT header, NOTE and STYLE blocks
+        m = stamp.search(lines[at]).groups()
+        start, end = secs(*m[:4]), secs(*m[4:])
+        words = []
+        for l in lines[at + 1 :]:
+            l = re.sub(r"<[^>]*>|\{\\[^}]*\}", "", l).strip()  # <i>, <c.colour>, {\an8}
+            if l and l != prev:  # rolling captions repeat the line before
+                words.append(l)
+                prev = l
+        if not words:
+            continue
+        ten = int(start // 600)
+        if ten != minute:
+            if para:
+                out.append(" ".join(para))
+                para = []
+            out.append(f"# {ten // 6}:{ten % 6}0")
+            minute = ten
+        elif last_end is not None and start - last_end >= 2 and para:
+            out.append(" ".join(para))
+            para = []
+        for l in words:
+            if l.startswith(("-", "–", "—")) and para:
+                out.append(" ".join(para))
+                para = []
+            para.append(l)
+        last_end = end
+    if para:
+        out.append(" ".join(para))
+    return clean("\n\n".join(out))
+
+
 def css_classes(css: str):
     bold, italic = set(), set()
     for sel, body in re.findall(r"([^{}]+)\{([^}]*)\}", css):
@@ -623,6 +668,8 @@ def main():
             title, text = epub(f, images)
         elif ext == ".pdf":
             title, text = pdf(f, images)
+        elif ext in (".srt", ".vtt"):
+            title, text = f.stem, subtitles(f.read_text(errors="replace"))
         else:
             title, text = f.stem, clean(f.read_text(errors="replace"))
         # A short paragraph set entirely in bold (not italic) is a heading too,

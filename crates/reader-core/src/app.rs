@@ -939,6 +939,8 @@ pub struct App {
     /// A touch target under a finger that hasn't lifted yet.
     pressed: Option<Hit>,
     resume_after_menu: bool,
+    /// The mode page view was entered from (BOOT pressed twice goes back to it).
+    mode_before_page: u8,
     effects: Vec<Effect>,
     /// Time of the last `tick`, for smooth animation (ticker) frame pacing.
     last_tick: u64,
@@ -1000,6 +1002,7 @@ impl App {
             flash: None,
             pressed: None,
             resume_after_menu: false,
+            mode_before_page: 0,
             effects: Vec::new(),
             last_tick: 0,
         };
@@ -1456,6 +1459,28 @@ impl App {
     /// it's the same kind of jump; 0 when there is none (a fresh count).
     fn prev_net(&self, now: u64, f: impl Fn(Msg) -> Option<i16>) -> i16 {
         self.toast.filter(|t| now < t.until).and_then(|t| f(t.feedback.msg)).unwrap_or(0)
+    }
+
+    /// BOOT pressed twice: page view, or back to the mode it came from (word
+    /// by word unless another was in use). Reading pauses, the place stays.
+    pub fn toggle_page(&mut self, now: u64) -> Feedback {
+        let page = crate::settings::MODES.iter().position(|m| *m == Mode::Page).unwrap_or(3) as u8;
+        let to = if self.settings.mode == page {
+            self.mode_before_page
+        } else {
+            self.mode_before_page = self.settings.mode;
+            page
+        };
+        self.reader.pause();
+        self.last_input = now;
+        self.last_activity = now;
+        self.settings.mode = to;
+        self.apply_mode();
+        self.save();
+        self.resume_after_menu = false;
+        self.pages.clear();
+        self.screen = self.home();
+        self.feedback(Feedback::ok(Msg::Set(PickKind::Mode, to)), now)
     }
 
     /// Off now (the BOOT button held): the place saved first; only BOOT
@@ -2900,6 +2925,24 @@ mod tests {
             a.screen = Screen::Pick { kind, sel: target, original };
         }
         a.handle(Select, 0);
+    }
+
+    #[test]
+    fn boot_twice_toggles_page_view() {
+        let mut a = app();
+        choose_mode(&mut a, Mode::Phrase);
+        a.reader.seek(5, 0);
+        a.reader.play(0);
+        a.toggle_page(10);
+        assert_eq!((a.screen, a.settings.mode(), a.reader.is_playing()), (Screen::Page, Mode::Page, false), "page view, paused");
+        let pos = a.reader.pos();
+        a.toggle_page(20);
+        assert_eq!((a.screen, a.settings.mode(), a.reader.pos()), (Screen::Reading, Mode::Phrase, pos), "back to the mode it came from, same place");
+        // Already in page view (chosen in the menu): back to word by word.
+        let mut b = app();
+        choose_mode(&mut b, Mode::Page);
+        b.toggle_page(0);
+        assert_eq!(b.settings.mode(), Mode::Word);
     }
 
     #[test]

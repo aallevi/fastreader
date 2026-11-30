@@ -535,8 +535,8 @@ async fn main(spawner: Spawner) -> ! {
                 }
                 Event::Boot(action) => match action {
                     BootAction::Sleep => app.sleep_now(now),
-                    BootAction::PlayPause => {
-                        app.handle(reader_core::Key::Select, now);
+                    BootAction::PageView => {
+                        app.toggle_page(now);
                     }
                     BootAction::Blank => {
                         blank = !blank;
